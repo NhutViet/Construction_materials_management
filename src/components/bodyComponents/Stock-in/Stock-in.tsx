@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { Box, Typography, Button, CircularProgress, Alert, Snackbar, Grid, Card, CardContent, Chip, IconButton, Dialog, DialogTitle, DialogContent, DialogActions, Checkbox, FormControlLabel, Toolbar, TextField, TablePagination, useTheme, useMediaQuery } from "@mui/material";
+import { Box, Typography, Button, CircularProgress, Alert, Snackbar, Grid, Card, CardContent, Chip, IconButton, Dialog, DialogTitle, DialogContent, DialogActions, Checkbox, FormControlLabel, Toolbar, TextField, TablePagination, MenuItem, useTheme, useMediaQuery } from "@mui/material";
 import { Edit as EditIcon, Delete as DeleteIcon, CheckCircle as CheckIcon, Payment as PaymentIcon, FileDownload as ExportIcon, Print as PrintIcon, SelectAll as SelectAllIcon, Clear as ClearIcon, Add as AddIcon, FirstPage as FirstPageIcon, LastPage as LastPageIcon, KeyboardArrowLeft as KeyboardArrowLeftIcon, KeyboardArrowRight as KeyboardArrowRightIcon } from "@mui/icons-material";
 import { AppDispatch, RootState } from "../../../store";
 import { 
@@ -48,6 +48,8 @@ export default function StockIn() {
   const [bulkActionDialogOpen, setBulkActionDialogOpen] = useState(false);
   const [bulkAction, setBulkAction] = useState<'status' | 'payment' | 'delete'>('status');
   const [paymentAmount, setPaymentAmount] = useState<number>(0);
+  const [paymentMethod, setPaymentMethod] = useState<string>('cash');
+  const [paymentNotes, setPaymentNotes] = useState<string>('');
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
 
@@ -163,6 +165,8 @@ export default function StockIn() {
     // Set payment amount to remaining amount if partial payment, otherwise total amount
     const remainingAmount = (stockIn.totalAmount || 0) - (stockIn.paidAmount || 0);
     setPaymentAmount(remainingAmount > 0 ? remainingAmount : 0);
+    setPaymentMethod('cash');
+    setPaymentNotes('');
     setPaymentDialogOpen(true);
   };
 
@@ -230,7 +234,9 @@ export default function StockIn() {
           id: selectedStockIn._id, 
           data: { 
             paymentStatus: finalPaymentStatus, 
-            paidAmount: totalPaidAmount
+            paidAmount: totalPaidAmount,
+            paymentMethod,
+            paymentNotes: paymentNotes.trim()
           } 
         })).unwrap();
         
@@ -240,6 +246,8 @@ export default function StockIn() {
         setPaymentDialogOpen(false);
         setSelectedStockIn(null);
         setPaymentAmount(0);
+        setPaymentMethod('cash');
+        setPaymentNotes('');
         
         // Reload current page data
         const fetchParams = {
@@ -1136,6 +1144,27 @@ export default function StockIn() {
                 helperText={`Tối đa: ${((selectedStockIn.totalAmount || 0) - (selectedStockIn.paidAmount || 0)).toLocaleString()} VND`}
               />
 
+              <TextField
+                fullWidth
+                select
+                label="Phương thức thanh toán"
+                value={paymentMethod}
+                onChange={(e) => setPaymentMethod(e.target.value)}
+                sx={{ mb: 2 }}
+              >
+                <MenuItem value="cash">Tiền mặt</MenuItem>
+                <MenuItem value="online">Chuyển khoản</MenuItem>
+                <MenuItem value="debt">Công nợ</MenuItem>
+              </TextField>
+
+              <TextField
+                fullWidth
+                label="Ghi chú thanh toán"
+                value={paymentNotes}
+                onChange={(e) => setPaymentNotes(e.target.value)}
+                placeholder="Ví dụ: Trả đợt 1"
+                sx={{ mb: 2 }}
+              />
 
               {paymentAmount > 0 && (
                 <Alert severity="info" sx={{ mt: 2 }}>
@@ -1166,6 +1195,8 @@ export default function StockIn() {
           <Button onClick={() => {
             setPaymentDialogOpen(false);
             setPaymentAmount(0);
+            setPaymentMethod('cash');
+            setPaymentNotes('');
             setSelectedStockIn(null);
           }}>Hủy</Button>
           <Button 

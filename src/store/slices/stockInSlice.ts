@@ -98,6 +98,7 @@ export interface UpdateStockInStatusDto {
 export interface UpdatePaymentStatusDto {
   paymentStatus: 'unpaid' | 'partial' | 'paid';
   paidAmount: number;
+  paymentMethod?: string;
   paymentNotes?: string;
 }
 

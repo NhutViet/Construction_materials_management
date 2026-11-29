@@ -92,6 +92,60 @@ function derivePayment(paidAmount: number, totalAmount: number) {
   return { paidAmount: paid, remainingAmount: remaining, paymentStatus: status };
 }
 
+async function recordPayment(input: {
+  invoiceId?: string | null;
+  stockInId?: string | null;
+  documentNumber: string;
+  counterpartyName?: string;
+  amount: number;
+  method?: string;
+  notes?: string;
+  totalAmount: number;
+  paidAmountAfter: number;
+  remainingAfter: number;
+  paymentStatusAfter: string;
+  paidAt?: string;
+}) {
+  const amount = num(input.amount);
+  if (amount <= 0) return undefined;
+
+  const user = await currentUser();
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('fullname')
+    .eq('id', user.id)
+    .maybeSingle();
+  const paidAt = input.paidAt || nowIso();
+  const { data, error } = await supabase
+    .from('payment_records')
+    .insert({
+      invoiceId: input.invoiceId || null,
+      stockInId: input.stockInId || null,
+      documentNumber: input.documentNumber,
+      counterpartyName: input.counterpartyName || '',
+      amount,
+      method: input.method || 'cash',
+      notes: input.notes || '',
+      totalAmount: num(input.totalAmount),
+      paidAmountAfter: num(input.paidAmountAfter),
+      remainingAfter: num(input.remainingAfter),
+      paymentStatusAfter: input.paymentStatusAfter,
+      paidBy: user.id,
+      paidByName: profile?.fullname || user.email || '',
+      paidAt,
+      createdAt: nowIso(),
+    })
+    .select('_id')
+    .single();
+  if (error) fail(error.message);
+  return data?._id as string | undefined;
+}
+
+async function removePaymentRecord(id?: string | null) {
+  if (!id) return;
+  await supabase.from('payment_records').delete().eq('_id', id);
+}
+
 /**
  * Giá trị phần đã giao.
  * - Nếu item đã có deliveredAmount thì giữ nguyên (giá tại thời điểm giao).
@@ -604,6 +658,22 @@ export async function supabaseRequest({ method, path, body, params, isPublic }: 
     };
   }
 
+  // ------------------------------------------------------------ PAYMENT RECORDS
+  if (resource === 'payment-records') {
+    if (method === 'GET' && !second) {
+      let q = supabase
+        .from('payment_records')
+        .select('*')
+        .order('paidAt', { ascending: false })
+        .limit(1000);
+      if (query.startDate) q = q.gte('paidAt', query.startDate);
+      if (query.endDate) q = q.lte('paidAt', query.endDate);
+      const { data, error } = await q;
+      if (error) fail(error.message);
+      return data || [];
+    }
+  }
+
   // ------------------------------------------------------------ INVOICES
   if (resource === 'invoices') {
     const listInvoices = async (extra?: Record<string, any>) => {
@@ -690,8 +760,29 @@ export async function supabaseRequest({ method, path, body, params, isPublic }: 
     if (method === 'POST' && second && third === 'payment') {
       const { data: invoice } = await supabase.from('invoices').select('*').eq('_id', second).maybeSingle();
       if (!invoice) fail('Không tìm thấy hóa đơn', 404);
-      const payment = derivePayment(num(invoice.paidAmount) + num(body?.amount), num(invoice.totalAmount));
-      return check(await supabase.from('invoices').update({ ...payment, paymentMethod: body?.paymentMethod || invoice.paymentMethod, notes: body?.notes || invoice.notes, updatedAt: nowIso() }).eq('_id', second).select().single());
+      const amount = num(body?.amount);
+      if (amount <= 0) fail('Số tiền thanh toán phải lớn hơn 0', 400);
+      const payment = derivePayment(num(invoice.paidAmount) + amount, num(invoice.totalAmount));
+      const method = body?.paymentMethod || invoice.paymentMethod || 'cash';
+      const notes = body?.notes || '';
+      const recordId = await recordPayment({
+        invoiceId: second,
+        documentNumber: invoice.invoiceNumber,
+        counterpartyName: invoice.customerName,
+        amount,
+        method,
+        notes,
+        totalAmount: num(invoice.totalAmount),
+        paidAmountAfter: payment.paidAmount,
+        remainingAfter: payment.remainingAmount,
+        paymentStatusAfter: payment.paymentStatus,
+      });
+      try {
+        return check(await supabase.from('invoices').update({ ...payment, paymentMethod: method, notes: body?.notes || invoice.notes, updatedAt: nowIso() }).eq('_id', second).select().single());
+      } catch (error) {
+        await removePaymentRecord(recordId);
+        throw error;
+      }
     }
     if (method === 'POST' && second && third === 'deliveries') {
       const { data: invoice, error: invoiceError } = await supabase.from('invoices').select('*').eq('_id', second).maybeSingle();
@@ -805,6 +896,25 @@ export async function supabaseRequest({ method, path, body, params, isPublic }: 
       };
       const invoice = check(await supabase.from('invoices').insert(payload).select().single());
       // Không trừ tồn kho khi tạo hóa đơn. Tồn kho chỉ giảm khi thực tế giao hàng.
+      if (payment.paidAmount > 0) {
+        try {
+          await recordPayment({
+            invoiceId: invoice._id,
+            documentNumber: invoice.invoiceNumber,
+            counterpartyName: invoice.customerName,
+            amount: payment.paidAmount,
+            method: payload.paymentMethod,
+            notes: payload.notes,
+            totalAmount: num(invoice.totalAmount),
+            paidAmountAfter: payment.paidAmount,
+            remainingAfter: payment.remainingAmount,
+            paymentStatusAfter: payment.paymentStatus,
+          });
+        } catch (error) {
+          await supabase.from('invoices').delete().eq('_id', invoice._id);
+          throw error;
+        }
+      }
       return invoice;
     }
 
@@ -826,7 +936,29 @@ export async function supabaseRequest({ method, path, body, params, isPublic }: 
       const { data: invoice } = await supabase.from('invoices').select('*').eq('_id', second).maybeSingle();
       if (!invoice) fail('Không tìm thấy hóa đơn', 404);
       const paid = body?.paidAmount !== undefined ? num(body.paidAmount) : num(invoice.paidAmount);
-      return check(await supabase.from('invoices').update({ ...derivePayment(paid, num(invoice.totalAmount)), notes: body?.notes || invoice.notes, updatedAt: nowIso() }).eq('_id', second).select().single());
+      const delta = round(paid - num(invoice.paidAmount));
+      const payment = derivePayment(paid, num(invoice.totalAmount));
+      let recordId: string | undefined;
+      if (delta > 0) {
+        recordId = await recordPayment({
+          invoiceId: second,
+          documentNumber: invoice.invoiceNumber,
+          counterpartyName: invoice.customerName,
+          amount: delta,
+          method: body?.paymentMethod || invoice.paymentMethod || 'cash',
+          notes: body?.notes || '',
+          totalAmount: num(invoice.totalAmount),
+          paidAmountAfter: payment.paidAmount,
+          remainingAfter: payment.remainingAmount,
+          paymentStatusAfter: payment.paymentStatus,
+        });
+      }
+      try {
+        return check(await supabase.from('invoices').update({ ...payment, notes: body?.notes || invoice.notes, updatedAt: nowIso() }).eq('_id', second).select().single());
+      } catch (error) {
+        await removePaymentRecord(recordId);
+        throw error;
+      }
     }
     if (method === 'PATCH' && second && third === 'items' && fifth === 'delivery') {
       const { data: invoice } = await supabase.from('invoices').select('*').eq('_id', second).maybeSingle();
@@ -1015,6 +1147,7 @@ export async function supabaseRequest({ method, path, body, params, isPublic }: 
       const discountRate = num(body.discountRate);
       const totals = computeTotals(items, taxRate, discountRate);
       const payment = derivePayment(num(body.paidAmount), totals.totalAmount);
+      const paymentDelta = round(payment.paidAmount - num(existingInvoice.paidAmount));
       const allDelivered =
         items.length > 0 &&
         items.every((item: any) => num(item.deliveredQuantity) >= num(item.quantity));
@@ -1036,7 +1169,27 @@ export async function supabaseRequest({ method, path, body, params, isPublic }: 
         paymentMethod: body.paymentMethod || 'cash', notes: body.notes || '', deliveryDate: body.deliveryDate || null,
         updatedAt: nowIso(),
       };
-      return check(await supabase.from('invoices').update(patch).eq('_id', second).select().single());
+      let recordId: string | undefined;
+      if (paymentDelta > 0) {
+        recordId = await recordPayment({
+          invoiceId: second,
+          documentNumber: existingInvoice.invoiceNumber,
+          counterpartyName: body.customerName || existingInvoice.customerName,
+          amount: paymentDelta,
+          method: body.paymentMethod || 'cash',
+          notes: body.notes || '',
+          totalAmount: totals.totalAmount,
+          paidAmountAfter: payment.paidAmount,
+          remainingAfter: payment.remainingAmount,
+          paymentStatusAfter: payment.paymentStatus,
+        });
+      }
+      try {
+        return check(await supabase.from('invoices').update(patch).eq('_id', second).select().single());
+      } catch (error) {
+        await removePaymentRecord(recordId);
+        throw error;
+      }
     }
     if (method === 'DELETE' && second) {
       await supabase.from('invoices').update({ isDeleted: true, updatedAt: nowIso() }).eq('_id', second);
@@ -1096,6 +1249,26 @@ export async function supabaseRequest({ method, path, body, params, isPublic }: 
       };
       const stockIn = check(await supabase.from('stock_in').insert(payload).select().single());
       await adjustMaterialStock(items, 1);
+      if (payment.paidAmount > 0) {
+        try {
+          await recordPayment({
+            stockInId: stockIn._id,
+            documentNumber: stockIn.stockInNumber,
+            counterpartyName: stockIn.supplier || '',
+            amount: payment.paidAmount,
+            method: body.paymentMethod || 'cash',
+            notes: body.paymentNotes || '',
+            totalAmount: num(stockIn.totalAmount),
+            paidAmountAfter: payment.paidAmount,
+            remainingAfter: payment.remainingAmount,
+            paymentStatusAfter: payment.paymentStatus,
+          });
+        } catch (error) {
+          await adjustMaterialStock(items, -1);
+          await supabase.from('stock_in').delete().eq('_id', stockIn._id);
+          throw error;
+        }
+      }
       return stockIn;
     }
     if ((method === 'PUT' || method === 'PATCH') && second && third === 'status') {
@@ -1105,8 +1278,30 @@ export async function supabaseRequest({ method, path, body, params, isPublic }: 
     if ((method === 'PUT' || method === 'PATCH') && second && third === 'payment-status') {
       const { data: stockIn } = await supabase.from('stock_in').select('*').eq('_id', second).maybeSingle();
       if (!stockIn) fail('Không tìm thấy phiếu nhập', 404);
-      const payment = derivePayment(num(body?.paidAmount), num(stockIn.totalAmount));
-      return check(await supabase.from('stock_in').update({ ...payment, paymentNotes: body?.paymentNotes || '', updatedAt: nowIso() }).eq('_id', second).select().single());
+      const paid = body?.paidAmount !== undefined ? num(body.paidAmount) : num(stockIn.paidAmount);
+      const delta = round(paid - num(stockIn.paidAmount));
+      const payment = derivePayment(paid, num(stockIn.totalAmount));
+      let recordId: string | undefined;
+      if (delta > 0) {
+        recordId = await recordPayment({
+          stockInId: second,
+          documentNumber: stockIn.stockInNumber,
+          counterpartyName: stockIn.supplier || '',
+          amount: delta,
+          method: body?.paymentMethod || 'cash',
+          notes: body?.paymentNotes || '',
+          totalAmount: num(stockIn.totalAmount),
+          paidAmountAfter: payment.paidAmount,
+          remainingAfter: payment.remainingAmount,
+          paymentStatusAfter: payment.paymentStatus,
+        });
+      }
+      try {
+        return check(await supabase.from('stock_in').update({ ...payment, paymentNotes: body?.paymentNotes || '', updatedAt: nowIso() }).eq('_id', second).select().single());
+      } catch (error) {
+        await removePaymentRecord(recordId);
+        throw error;
+      }
     }
     if ((method === 'PUT' || method === 'PATCH') && second) {
       const patch: Record<string, any> = { updatedAt: nowIso() };

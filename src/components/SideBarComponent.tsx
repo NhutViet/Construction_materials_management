@@ -21,6 +21,7 @@ import {
   PeopleAltOutlined,
   AnalyticsOutlined,
   LocalShippingOutlined,
+  PaymentsOutlined,
   Close as CloseIcon,
 } from "@mui/icons-material";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -66,6 +67,11 @@ const SideBarComponent: React.FC<SideBarComponentProps> = ({ onItemClick }) => {
       title: "Lịch sử giao hàng",
       path: "deliveries",
       component: <LocalShippingOutlined fontSize="medium" color="primary" />,
+    },
+    {
+      title: "Lịch sử thanh toán",
+      path: "payments",
+      component: <PaymentsOutlined fontSize="medium" color="primary" />,
     },
     {
       title: "Nhập hàng",

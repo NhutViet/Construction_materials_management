@@ -5,6 +5,7 @@ import {
   DialogContent,
   DialogActions,
   TextField,
+  MenuItem,
   Button,
   Box,
   Typography,
@@ -38,8 +39,16 @@ const PaymentModal: React.FC<PaymentModalProps> = ({
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
   
   const [paymentAmount, setPaymentAmount] = useState<number>(0);
+  const [paymentMethod, setPaymentMethod] = useState<string>('cash');
   const [notes, setNotes] = useState<string>('');
   const [error, setError] = useState<string>('');
+
+  useEffect(() => {
+    if (open && invoice) {
+      setPaymentAmount(invoice.remainingAmount || invoice.totalAmount || 0);
+      setPaymentMethod(invoice.paymentMethod || 'cash');
+    }
+  }, [open, invoice]);
 
 
   const handlePaymentAmountChange = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -72,7 +81,8 @@ const PaymentModal: React.FC<PaymentModalProps> = ({
         id: invoice._id,
         data: {
           amount: paymentAmount,
-          notes: notes.trim() || undefined
+          notes: notes.trim() || undefined,
+          paymentMethod
         }
       })).unwrap();
 
@@ -101,6 +111,7 @@ const PaymentModal: React.FC<PaymentModalProps> = ({
 
       // Reset form
       setPaymentAmount(0);
+      setPaymentMethod('cash');
       setNotes('');
       setError('');
 
@@ -116,6 +127,7 @@ const PaymentModal: React.FC<PaymentModalProps> = ({
 
   const handleClose = () => {
     setPaymentAmount(0);
+    setPaymentMethod('cash');
     setNotes('');
     setError('');
     onClose();
@@ -194,6 +206,19 @@ const PaymentModal: React.FC<PaymentModalProps> = ({
           }}
           helperText={`Tối đa: ${remainingAmount?.toLocaleString()} VNĐ`}
         />
+
+        <TextField
+          fullWidth
+          select
+          label="Phương thức thanh toán"
+          value={paymentMethod}
+          onChange={(event) => setPaymentMethod(event.target.value)}
+          sx={{ mb: 2 }}
+        >
+          <MenuItem value="cash">Tiền mặt</MenuItem>
+          <MenuItem value="online">Chuyển khoản</MenuItem>
+          <MenuItem value="debt">Công nợ</MenuItem>
+        </TextField>
 
         <TextField
           fullWidth
