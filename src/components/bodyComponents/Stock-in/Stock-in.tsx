@@ -23,6 +23,7 @@ import {
 import { Table, Column } from "../components/Table";
 import StockInFilterBar from "./StockInFilterBar";
 import StockInModal from "./StockInModal";
+import { getBankInfoFromUser } from "../../../config/vietqrConfig";
 
 export default function StockIn() {
   const dispatch = useDispatch<AppDispatch>();
@@ -34,6 +35,8 @@ export default function StockIn() {
   const statistics = useSelector(selectStockInStatistics);
   const pagination = useSelector(selectStockInsPagination);
   const filters = useSelector(selectStockInsFilters);
+  const authUser = useSelector((state: RootState) => state.auth.user);
+  const bankInfo = getBankInfoFromUser(authUser || {});
   
   const [editingStockIn, setEditingStockIn] = useState<any>(null);
   const [successMessage, setSuccessMessage] = useState<string>('');
@@ -50,7 +53,14 @@ export default function StockIn() {
   const [paymentAmount, setPaymentAmount] = useState<number>(0);
   const [paymentMethod, setPaymentMethod] = useState<string>('cash');
   const [paymentNotes, setPaymentNotes] = useState<string>('');
+  const [transferConfirmed, setTransferConfirmed] = useState(false);
   const [createModalOpen, setCreateModalOpen] = useState(false);
+
+  const isTransferPayment = paymentMethod === 'online';
+
+  useEffect(() => {
+    setTransferConfirmed(false);
+  }, [paymentMethod, paymentAmount]);
   const [isExporting, setIsExporting] = useState(false);
 
   // Use server-side pagination
@@ -167,6 +177,7 @@ export default function StockIn() {
     setPaymentAmount(remainingAmount > 0 ? remainingAmount : 0);
     setPaymentMethod('cash');
     setPaymentNotes('');
+    setTransferConfirmed(false);
     setPaymentDialogOpen(true);
   };
 
@@ -221,6 +232,11 @@ export default function StockIn() {
           return;
         }
 
+        if (isTransferPayment && !transferConfirmed) {
+          setSuccessMessage('Vui lòng xác nhận đã chuyển khoản thành công!');
+          return;
+        }
+
         // Determine payment status based on total paid amount
         if (totalPaidAmount === 0) {
           finalPaymentStatus = 'unpaid';
@@ -248,6 +264,7 @@ export default function StockIn() {
         setPaymentAmount(0);
         setPaymentMethod('cash');
         setPaymentNotes('');
+        setTransferConfirmed(false);
         
         // Reload current page data
         const fetchParams = {
@@ -1157,6 +1174,48 @@ export default function StockIn() {
                 <MenuItem value="debt">Công nợ</MenuItem>
               </TextField>
 
+              {isTransferPayment && paymentAmount > 0 && (
+                <Box
+                  sx={{
+                    mb: 2,
+                    p: 2,
+                    border: '1px solid #e0e0e0',
+                    borderRadius: 2,
+                    bgcolor: 'grey.50',
+                    textAlign: 'center',
+                  }}
+                >
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+                    Quét mã VietQR để chuyển khoản
+                  </Typography>
+                  <Box
+                    component="img"
+                    src={`https://img.vietqr.io/image/${bankInfo.bankCode}-${bankInfo.accountNo}-compact.jpg?amount=${Math.round(paymentAmount)}&addInfo=${encodeURIComponent('Thanh toan ' + selectedStockIn.stockInNumber)}&accountName=${encodeURIComponent(bankInfo.accountName)}`}
+                    alt="VietQR"
+                    sx={{ width: '100%', maxWidth: 260, mx: 'auto', my: 1.5, display: 'block', borderRadius: 2 }}
+                  />
+                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                    {bankInfo.bankName} · {bankInfo.accountNo}
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                    {bankInfo.accountName}
+                  </Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 700, color: 'primary.main', mt: 1 }}>
+                    {paymentAmount.toLocaleString('vi-VN')} VNĐ
+                  </Typography>
+                  <FormControlLabel
+                    sx={{ mt: 1, justifyContent: 'center', ml: 0 }}
+                    control={(
+                      <Checkbox
+                        checked={transferConfirmed}
+                        onChange={(event) => setTransferConfirmed(event.target.checked)}
+                      />
+                    )}
+                    label="Tôi đã chuyển khoản thành công"
+                  />
+                </Box>
+              )}
+
               <TextField
                 fullWidth
                 label="Ghi chú thanh toán"
@@ -1197,12 +1256,14 @@ export default function StockIn() {
             setPaymentAmount(0);
             setPaymentMethod('cash');
             setPaymentNotes('');
+            setTransferConfirmed(false);
             setSelectedStockIn(null);
           }}>Hủy</Button>
           <Button 
             onClick={handlePaymentConfirm} 
             variant="contained" 
             color="primary"
+            disabled={isTransferPayment && !transferConfirmed}
           >
             Cập nhật thanh toán
           </Button>

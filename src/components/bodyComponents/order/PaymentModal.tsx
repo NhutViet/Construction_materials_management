@@ -11,6 +11,8 @@ import {
   Typography,
   Alert,
   CircularProgress,
+  Checkbox,
+  FormControlLabel,
   useTheme,
   useMediaQuery,
 } from '@mui/material';
@@ -19,6 +21,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { AppDispatch, RootState } from '../../../store';
 import { processPayment } from '../../../store/slices/invoiceSlice';
 import { sendPaymentSuccessNotification, sendInvoiceCompletionNotification, sendPaymentPartialNotification } from '../../../utils/notificationUtils';
+import { getBankInfoFromUser } from '../../../config/vietqrConfig';
 
 interface PaymentModalProps {
   open: boolean;
@@ -35,18 +38,28 @@ const PaymentModal: React.FC<PaymentModalProps> = ({
 }) => {
   const dispatch = useDispatch<AppDispatch>();
   const { isLoading } = useSelector((state: RootState) => state.invoice);
+  const user = useSelector((state: RootState) => state.auth.user);
+  const bankInfo = getBankInfoFromUser(user || {});
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
   
   const [paymentAmount, setPaymentAmount] = useState<number>(0);
   const [paymentMethod, setPaymentMethod] = useState<string>('cash');
   const [notes, setNotes] = useState<string>('');
+  const [transferConfirmed, setTransferConfirmed] = useState(false);
   const [error, setError] = useState<string>('');
+
+  const isTransfer = paymentMethod === 'online';
+
+  useEffect(() => {
+    setTransferConfirmed(false);
+  }, [paymentAmount, paymentMethod]);
 
   useEffect(() => {
     if (open && invoice) {
       setPaymentAmount(invoice.remainingAmount || invoice.totalAmount || 0);
       setPaymentMethod(invoice.paymentMethod || 'cash');
+      setTransferConfirmed(false);
     }
   }, [open, invoice]);
 
@@ -72,6 +85,11 @@ const PaymentModal: React.FC<PaymentModalProps> = ({
 
     if (paymentAmount > (invoice.remainingAmount || invoice.totalAmount)) {
       setError('Số tiền thanh toán không được vượt quá số tiền còn lại');
+      return;
+    }
+
+    if (isTransfer && !transferConfirmed) {
+      setError('Vui lòng xác nhận đã chuyển khoản thành công.');
       return;
     }
 
@@ -112,6 +130,7 @@ const PaymentModal: React.FC<PaymentModalProps> = ({
       // Reset form
       setPaymentAmount(0);
       setPaymentMethod('cash');
+      setTransferConfirmed(false);
       setNotes('');
       setError('');
 
@@ -128,6 +147,7 @@ const PaymentModal: React.FC<PaymentModalProps> = ({
   const handleClose = () => {
     setPaymentAmount(0);
     setPaymentMethod('cash');
+    setTransferConfirmed(false);
     setNotes('');
     setError('');
     onClose();
@@ -220,6 +240,48 @@ const PaymentModal: React.FC<PaymentModalProps> = ({
           <MenuItem value="debt">Công nợ</MenuItem>
         </TextField>
 
+        {isTransfer && paymentAmount > 0 && (
+          <Box
+            sx={{
+              mb: 2,
+              p: 2,
+              border: '1px solid #e0e0e0',
+              borderRadius: 2,
+              bgcolor: 'grey.50',
+              textAlign: 'center',
+            }}
+          >
+            <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+              Quét mã VietQR để chuyển khoản
+            </Typography>
+            <Box
+              component="img"
+              src={`https://img.vietqr.io/image/${bankInfo.bankCode}-${bankInfo.accountNo}-compact.jpg?amount=${Math.round(paymentAmount)}&addInfo=${encodeURIComponent('Thanh toan HD ' + invoice.invoiceNumber)}&accountName=${encodeURIComponent(bankInfo.accountName)}`}
+              alt="VietQR"
+              sx={{ width: '100%', maxWidth: 260, mx: 'auto', my: 1.5, display: 'block', borderRadius: 2 }}
+            />
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+              {bankInfo.bankName} · {bankInfo.accountNo}
+            </Typography>
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+              {bankInfo.accountName}
+            </Typography>
+            <Typography variant="body2" sx={{ fontWeight: 700, color: 'primary.main', mt: 1 }}>
+              {paymentAmount.toLocaleString('vi-VN')} VNĐ
+            </Typography>
+            <FormControlLabel
+              sx={{ mt: 1, justifyContent: 'center', ml: 0 }}
+              control={(
+                <Checkbox
+                  checked={transferConfirmed}
+                  onChange={(event) => setTransferConfirmed(event.target.checked)}
+                />
+              )}
+              label="Tôi đã chuyển khoản thành công"
+            />
+          </Box>
+        )}
+
         <TextField
           fullWidth
           label="Ghi chú (tùy chọn)"
@@ -242,7 +304,7 @@ const PaymentModal: React.FC<PaymentModalProps> = ({
           onClick={handleSubmit}
           variant="contained"
           startIcon={isLoading ? <CircularProgress size={20} /> : <PaymentIcon />}
-          disabled={isLoading || paymentAmount <= 0}
+          disabled={isLoading || paymentAmount <= 0 || (isTransfer && !transferConfirmed)}
           sx={{ 
             bgcolor: 'success.main',
             '&:hover': { bgcolor: 'success.dark' }
