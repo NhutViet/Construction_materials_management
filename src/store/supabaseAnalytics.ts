@@ -27,7 +27,10 @@ export async function loadAnalyticsContext(query?: Record<string, any>): Promise
     fetchRows<any>('stock_in'),
   ]);
 
-  const invoices = rawInvoices.filter((inv) => !inv.isDeleted && inDateRange(inv, query));
+  // Đồng bộ với app mobile: không tính hóa đơn đã hủy vào doanh thu/công nợ/phân tích.
+  const invoices = rawInvoices.filter(
+    (inv) => !inv.isDeleted && inv.status !== 'cancelled' && inDateRange(inv, query)
+  );
   const stockIns = rawStockIns.filter((item) => !item.isDeleted && inDateRange(item, query));
   return { invoices, materials, stockIns };
 }
