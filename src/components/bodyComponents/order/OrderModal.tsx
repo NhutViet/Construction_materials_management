@@ -1,4 +1,4 @@
-import { Edit, Payment, QrCode as QrCodeIcon, LocalShipping, Edit as EditIcon, History as HistoryIcon } from "@mui/icons-material";
+import { Edit, Payment, QrCode as QrCodeIcon, LocalShipping, Edit as EditIcon, History as HistoryIcon, ReceiptLong as ReceiptLongIcon } from "@mui/icons-material";
 import {
   Box,
   Button,
@@ -20,6 +20,10 @@ import {
   Switch,
   FormControlLabel,
   Divider,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
   useTheme,
   useMediaQuery,
 } from "@mui/material";
@@ -49,6 +53,7 @@ const OrderModal: React.FC<{ order: Invoice | null; onClose?: () => void }> = ({
   const [materialDetails, setMaterialDetails] = useState<Record<string, any>>({});
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
+  const [paymentHistoryOpen, setPaymentHistoryOpen] = useState(false);
   const [vietQRModalOpen, setVietQRModalOpen] = useState(false);
   const [itemDeliveryStatus, setItemDeliveryStatus] = useState<Record<number, 'pending' | 'partial' | 'delivered'>>({});
   const [itemDeliveredQuantity, setItemDeliveredQuantity] = useState<Record<number, number>>({});
@@ -760,6 +765,23 @@ const OrderModal: React.FC<{ order: Invoice | null; onClose?: () => void }> = ({
                 <Box sx={{ display: { xs: "inline", sm: "none" } }}>Giao</Box>
               </Button>
             )}
+            <Button
+              variant="outlined"
+              startIcon={<ReceiptLongIcon />}
+              onClick={() => setPaymentHistoryOpen(true)}
+              size="small"
+              sx={{
+                color: "secondary.main",
+                borderColor: "secondary.main",
+                fontSize: { xs: "0.75rem", sm: "0.875rem" },
+                px: { xs: 1, sm: 2 },
+                py: { xs: 0.5, sm: 1 },
+                "&:hover": { backgroundColor: "secondary.light", color: "white" },
+              }}
+            >
+              <Box sx={{ display: { xs: "none", sm: "inline" } }}>Lịch sử thanh toán</Box>
+              <Box sx={{ display: { xs: "inline", sm: "none" } }}>Lịch sử TT</Box>
+            </Button>
             {currentOrder.paymentStatus !== 'paid' && currentOrder.status !== 'cancelled' && (
               <>
                 <Button
@@ -1219,10 +1241,6 @@ const OrderModal: React.FC<{ order: Invoice | null; onClose?: () => void }> = ({
         </Box>
         )}
 
-        <OrderPaymentHistory
-          invoiceId={currentOrder._id}
-          refreshKey={currentOrder.paidAmount}
-        />
 
           <Paper
             elevation={0}
@@ -1304,6 +1322,28 @@ const OrderModal: React.FC<{ order: Invoice | null; onClose?: () => void }> = ({
         onClose={() => setEditModalOpen(false)}
         onSuccess={handleEditSuccess}
       />
+
+      <Dialog
+        open={paymentHistoryOpen}
+        onClose={() => setPaymentHistoryOpen(false)}
+        maxWidth="sm"
+        fullWidth
+        fullScreen={isMobile}
+      >
+        <DialogTitle>
+          Lịch sử thanh toán · {currentOrder.invoiceNumber}
+        </DialogTitle>
+        <DialogContent>
+          <OrderPaymentHistory
+            invoiceId={currentOrder._id}
+            refreshKey={currentOrder.paidAmount}
+            showTitle={false}
+          />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setPaymentHistoryOpen(false)}>Đóng</Button>
+        </DialogActions>
+      </Dialog>
 
       {/* Payment Modal */}
       <PaymentModal

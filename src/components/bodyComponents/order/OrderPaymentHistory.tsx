@@ -26,6 +26,7 @@ interface PaymentRecord {
 interface OrderPaymentHistoryProps {
   invoiceId?: string | null;
   refreshKey?: string | number | null;
+  showTitle?: boolean;
 }
 
 const formatCurrency = (value?: number) =>
@@ -47,7 +48,7 @@ const methodLabel = (method?: string) => {
   }
 };
 
-const OrderPaymentHistory: React.FC<OrderPaymentHistoryProps> = ({ invoiceId, refreshKey }) => {
+const OrderPaymentHistory: React.FC<OrderPaymentHistoryProps> = ({ invoiceId, refreshKey, showTitle = true }) => {
   const [records, setRecords] = useState<PaymentRecord[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -111,9 +112,11 @@ const OrderPaymentHistory: React.FC<OrderPaymentHistoryProps> = ({ invoiceId, re
         }}
       >
         <Box>
-          <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-            Lịch sử thanh toán
-          </Typography>
+          {showTitle && (
+            <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+              Lịch sử thanh toán
+            </Typography>
+          )}
           <Typography variant="caption" color="text.secondary">
             {records.length} lần · Tổng {formatCurrency(totalPaid)}
           </Typography>
