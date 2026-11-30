@@ -14,14 +14,13 @@ const BestSelledProductChartBar: React.FC<BestSelledProductChartBarProps> = ({ i
 
   useEffect(() => {
     if (inventoryData?.topSellingMaterials && inventoryData.topSellingMaterials.length > 0) {
-      // Process top selling materials data for yearly view
-      const topMaterials = inventoryData.topSellingMaterials.slice(0, 5);
-      
-      const yearlyData = [{
-        data: topMaterials.map(material => material.totalQuantity)
-      }];
-      
-      setChartData(yearlyData);
+      const topMaterials = [...inventoryData.topSellingMaterials]
+        .sort((a, b) => b.totalRevenue - a.totalRevenue)
+        .slice(0, 5);
+
+      setChartData([{
+        data: topMaterials.map(material => material.totalRevenue)
+      }]);
     } else {
       // Fallback data
       setChartData([{
@@ -59,7 +58,7 @@ const BestSelledProductChartBar: React.FC<BestSelledProductChartBarProps> = ({ i
       }
     },
     title: {
-      text: "Top 5 vật liệu bán chạy",
+      text: "Top 5 vật tư theo doanh thu",
       style: {
         fontSize: '14px',
         fontWeight: 600
@@ -75,11 +74,14 @@ const BestSelledProductChartBar: React.FC<BestSelledProductChartBarProps> = ({ i
       },
     },
     xaxis: {
-      categories: inventoryData?.topSellingMaterials?.slice(0, 5).map(material => 
-        material._id.materialName.length > 15 
-          ? material._id.materialName.substring(0, 15) + '...'
-          : material._id.materialName
-      ) || ["Vật liệu 1", "Vật liệu 2", "Vật liệu 3", "Vật liệu 4", "Vật liệu 5"],
+      categories: [...(inventoryData?.topSellingMaterials || [])]
+        .sort((a, b) => b.totalRevenue - a.totalRevenue)
+        .slice(0, 5)
+        .map(material =>
+          material._id.materialName.length > 15
+            ? material._id.materialName.substring(0, 15) + '...'
+            : material._id.materialName
+        ),
       labels: {
         style: {
           fontSize: '11px'
@@ -88,7 +90,7 @@ const BestSelledProductChartBar: React.FC<BestSelledProductChartBarProps> = ({ i
     },
     yaxis: {
       title: {
-        text: "Số lượng bán",
+        text: "Doanh thu",
         style: {
           fontSize: '11px'
         }
@@ -105,7 +107,7 @@ const BestSelledProductChartBar: React.FC<BestSelledProductChartBarProps> = ({ i
       },
       y: {
         formatter: function (value: number) {
-          return value.toLocaleString('vi-VN') + ' sản phẩm';
+          return value.toLocaleString('vi-VN') + ' VNĐ';
         }
       }
     },
