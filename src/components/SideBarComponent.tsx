@@ -13,13 +13,11 @@ import {
 import {
   HomeOutlined,
   Inventory2Outlined,
-  SettingsOutlined,
   DescriptionOutlined,
-  MonetizationOnOutlined,
   CardTravelOutlined,
-  TrendingUpOutlined,
   PeopleAltOutlined,
   AnalyticsOutlined,
+  InsightsOutlined,
   LocalShippingOutlined,
   PaymentsOutlined,
   Close as CloseIcon,
@@ -84,9 +82,9 @@ const SideBarComponent: React.FC<SideBarComponentProps> = ({ onItemClick }) => {
       component: <PeopleAltOutlined fontSize="medium" color="primary" />,
     },
     {
-      title: "Doanh thu",
-      path: "revenue",
-      component: <MonetizationOnOutlined fontSize="medium" color="primary" />,
+      title: "Phân tích",
+      path: "analytics",
+      component: <InsightsOutlined fontSize="medium" color="primary" />,
     },
 
     {

@@ -13,45 +13,43 @@ const RevenueCostChart: React.FC<RevenueCostChartProps> = ({ revenueData }) => {
   const { isMobile } = useResponsive();
 
   useEffect(() => {
-    if (revenueData?.revenueByMonth) {
-      // Process revenue data by month
-      const revenueDataArray = revenueData.revenueByMonth.map(item => item.revenue);
-      
-      // For cost data, we'll use a placeholder since it's not in the revenue analytics
-      // In a real scenario, you might want to fetch cost data separately
-      const costDataArray = revenueData.revenueByMonth.map(() => 0);
-      
+    const monthly = revenueData?.revenueByMonth?.slice(-12) || [];
+
+    if (monthly.length > 0) {
       setChartData([
         {
           name: "Doanh thu",
           type: "column",
-          data: revenueDataArray,
+          data: monthly.map(item => item.revenue),
         },
         {
           name: "Chi phí",
           type: "column",
-          data: costDataArray,
+          data: monthly.map(item => item.cost || 0),
+        },
+        {
+          name: "Lợi nhuận",
+          type: "line",
+          data: monthly.map(item => item.profit || 0),
         },
       ]);
     } else {
       // Fallback data
       setChartData([
-        {
-          name: "Doanh thu",
-          type: "column",
-          data: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-        },
-        {
-          name: "Chi phí",
-          type: "column",
-          data: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-        },
+        { name: "Doanh thu", type: "column", data: [0] },
+        { name: "Chi phí", type: "column", data: [0] },
+        { name: "Lợi nhuận", type: "line", data: [0] },
       ]);
     }
   }, [revenueData]);
 
+  const monthly = revenueData?.revenueByMonth?.slice(-12) || [];
+  const categories = monthly.length > 0
+    ? monthly.map(item => `T${item._id.month}/${String(item._id.year).slice(-2)}`)
+    : ["T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8", "T9", "T10", "T11", "T12"];
+
   const options = {
-    colors: ["#00D100", "#FF2E2E"],
+    colors: ["#00D100", "#FF2E2E", "#1976D2"],
     chart: {
       id: "revenue-cost-chart",
       type: "bar" as const,
@@ -79,7 +77,7 @@ const RevenueCostChart: React.FC<RevenueCostChartProps> = ({ revenueData }) => {
       }
     },
     title: {
-      text: "Doanh thu & Chi phí theo tháng",
+      text: "Doanh thu, chi phí & lợi nhuận theo tháng",
       style: {
         fontSize: '14px',
         fontWeight: 600
@@ -98,10 +96,7 @@ const RevenueCostChart: React.FC<RevenueCostChartProps> = ({ revenueData }) => {
       opacity: 1,
     },
     xaxis: {
-      categories: [
-        "T1", "T2", "T3", "T4", "T5", "T6",
-        "T7", "T8", "T9", "T10", "T11", "T12"
-      ],
+      categories,
       labels: {
         style: {
           fontSize: '11px'

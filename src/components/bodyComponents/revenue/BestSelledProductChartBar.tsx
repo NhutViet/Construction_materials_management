@@ -59,7 +59,7 @@ const BestSelledProductChartBar: React.FC<BestSelledProductChartBarProps> = ({ i
       }
     },
     title: {
-      text: "Top 5 Vật liệu bán chạy trong năm",
+      text: "Top 5 vật liệu bán chạy",
       style: {
         fontSize: '14px',
         fontWeight: 600

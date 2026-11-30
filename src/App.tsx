@@ -24,7 +24,7 @@ import Login from "./components/Login";
 import ProtectedRoute from "./components/ProtectedRoute";
 import PublicInvoiceSearch from "./components/PublicInvoiceSearch";
 import HomePage from "./components/HomePage";
-import { StockInAnalytics } from "./components/bodyComponents/analytics";
+import { AnalyticsManager, StockInAnalytics } from "./components/bodyComponents/analytics";
 
 const App: React.FC = () => {
   const theme = responsiveFontSizes(
@@ -116,6 +116,7 @@ const App: React.FC = () => {
           <Route path="/dashboard/deliveries" element={<DeliveryLogPage />}></Route>
           <Route path="/dashboard/payments" element={<PaymentHistoryPage />}></Route>
           <Route path="/dashboard/customers" element={<Customer />}></Route>
+          <Route path="/dashboard/analytics" element={<AnalyticsManager />}></Route>
           <Route path="/dashboard/revenue" element={<Revenue />}></Route>
           <Route path="/dashboard/growth" element={<Growth />}></Route>
           <Route path="/dashboard/stock-in" element={<StockIn />}></Route>

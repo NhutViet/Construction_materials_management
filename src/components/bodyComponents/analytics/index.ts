@@ -1,5 +1,4 @@
 // Analytics Components Export
-export { default as AnalyticsDashboard } from './AnalyticsDashboard';
 export { default as AnalyticsManager } from './AnalyticsManager';
 export { default as DebtAnalytics } from './DebtAnalytics';
 export { default as PaymentAnalytics } from './PaymentAnalytics';

@@ -1,22 +1,19 @@
 import React, { useEffect } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { AppDispatch, RootState } from "../../../store";
-import { fetchRevenueAnalytics, fetchPaymentAnalytics, fetchInventoryAnalytics } from "../../../store/slices/analyticsSlice";
+import { fetchRevenueAnalytics, fetchInventoryAnalytics } from "../../../store/slices/analyticsSlice";
 import { fetchInvoices } from "../../../store/slices/invoiceSlice";
 import RevenueCard from "./RevenueCard";
 import { Box, Grid, CircularProgress, Alert, Typography } from "@mui/material";
 import RevenueCostChart from "./RevenueCostChart";
-import BestSelledProductChart from "./BestSelledProductChart";
 import BestSelledProductChartBar from "./BestSelledProductChartBar";
 
 const Revenue: React.FC = () => {
   const dispatch = useDispatch<AppDispatch>();
   const { 
     revenueAnalytics, 
-    paymentAnalytics, 
     inventoryAnalytics,
     isRevenueLoading,
-    isPaymentLoading,
     isInventoryLoading,
     error 
   } = useSelector((state: RootState) => state.analytics);
@@ -26,29 +23,21 @@ const Revenue: React.FC = () => {
   useEffect(() => {
     // Fetch analytics data when component mounts
     dispatch(fetchRevenueAnalytics({}));
-    dispatch(fetchPaymentAnalytics({}));
     dispatch(fetchInventoryAnalytics());
     dispatch(fetchInvoices({ page: 1, limit: 1000 })); // Fetch all invoices to filter cancelled ones
   }, [dispatch]);
 
   // Calculate total debt excluding cancelled orders
   const calculateAdjustedTotalDebt = () => {
-    if (!invoices || invoices.length === 0) {
-      return paymentAnalytics?.summary?.totalDebt || 0;
-    }
-
-    // Filter out cancelled invoices and calculate remaining amount
-    const activeInvoices = invoices.filter(invoice => invoice.status !== 'cancelled');
-    const totalDebtFromActiveInvoices = activeInvoices.reduce((sum, invoice) => {
+    const activeInvoices = (invoices || []).filter(invoice => invoice.status !== 'cancelled');
+    return activeInvoices.reduce((sum, invoice) => {
       return sum + (invoice.remainingAmount || 0);
     }, 0);
-
-    return totalDebtFromActiveInvoices;
   };
 
   // Calculate revenue cards data from API
   const getRevenueCards = () => {
-    if (!revenueAnalytics || !paymentAnalytics) {
+    if (!revenueAnalytics) {
       return [
         {
           isMoney: true,
@@ -91,9 +80,10 @@ const Revenue: React.FC = () => {
 
     const totalRevenue = revenueAnalytics.totalRevenue || 0;
     const avgOrderValue = revenueAnalytics.averageOrderValue?.avgOrderValue || 0;
-    const totalDebt = calculateAdjustedTotalDebt(); // Use adjusted debt calculation
-    const paymentRate = paymentAnalytics.summary?.paymentRate || 0;
+    const totalDebt = calculateAdjustedTotalDebt();
     const revenueGrowth = revenueAnalytics.revenueGrowth?.growthRate || 0;
+    const grossProfit = revenueAnalytics.grossProfit || 0;
+    const profitMargin = revenueAnalytics.profitMargin || 0;
 
     return [
       {
@@ -107,12 +97,12 @@ const Revenue: React.FC = () => {
       },
       {
         isMoney: true,
-        number: avgOrderValue.toLocaleString('vi-VN'),
-        percentage: undefined,
-        upOrDown: "up" as const,
-        color: "green" as const,
-        title: "Giá trị đơn hàng TB",
-        subTitle: "mỗi đơn hàng",
+        number: grossProfit.toLocaleString('vi-VN'),
+        percentage: Math.abs(profitMargin),
+        upOrDown: grossProfit >= 0 ? "up" as const : "down" as const,
+        color: grossProfit >= 0 ? "green" as const : "red" as const,
+        title: "Lợi nhuận gộp",
+        subTitle: `biên ${profitMargin.toFixed(1)}%`,
       },
       {
         isMoney: true,
@@ -124,13 +114,13 @@ const Revenue: React.FC = () => {
         subTitle: "cần thu",
       },
       {
-        isMoney: false,
-        number: `${paymentRate.toFixed(1)}%`,
+        isMoney: true,
+        number: avgOrderValue.toLocaleString('vi-VN'),
         percentage: undefined,
         upOrDown: "up" as const,
         color: "info" as const,
-        title: "Tỷ lệ thanh toán",
-        subTitle: "đã thanh toán",
+        title: "Giá trị đơn hàng TB",
+        subTitle: "mỗi đơn hàng",
       },
     ];
   };
@@ -143,7 +133,7 @@ const Revenue: React.FC = () => {
     );
   }
 
-  if (isRevenueLoading || isPaymentLoading || isInventoryLoading || isInvoicesLoading) {
+  if (isRevenueLoading || isInventoryLoading || isInvoicesLoading) {
     return (
       <Box sx={{ p: 3, mx: 3, display: 'flex', justifyContent: 'center', alignItems: 'center', height: '400px' }}>
         <CircularProgress />
@@ -181,12 +171,9 @@ const Revenue: React.FC = () => {
         </Grid>
       </Grid>
 
-      {/* Charts Row - Stack on mobile, side by side on desktop */}
+      {/* Top selling materials */}
       <Grid container spacing={{ xs: 1, sm: 2, md: 3 }} sx={{ mx: { xs: 0, sm: 1, md: 2 }, mt: 2 }}>
-        <Grid item xs={12} md={6}>
-          <BestSelledProductChart inventoryData={inventoryAnalytics} />
-        </Grid>
-        <Grid item xs={12} md={6}>
+        <Grid item xs={12}>
           <BestSelledProductChartBar inventoryData={inventoryAnalytics} />
         </Grid>
       </Grid>

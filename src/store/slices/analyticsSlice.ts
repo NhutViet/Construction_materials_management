@@ -6,13 +6,24 @@ import AxiosInstance from '../AxiosInstance';
 // Financial Analytics Interfaces
 export interface RevenueAnalytics {
   totalRevenue: number;
+  totalCost: number;
+  grossProfit: number;
+  profitMargin: number;
   revenueByMonth: Array<{
     _id: {
       year: number;
       month: number;
     };
     revenue: number;
+    cost: number;
+    profit: number;
     count: number;
+  }>;
+  revenueByCategory: Array<{
+    category: string;
+    revenue: number;
+    cost: number;
+    profit: number;
   }>;
   averageOrderValue: {
     avgOrderValue: number;

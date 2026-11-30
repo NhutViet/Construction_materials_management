@@ -46,8 +46,16 @@ const sortMonthKeys = <T extends { _id: { year: number; month: number } }>(rows:
 
 // ---------------------------------------------------------------- revenue
 export function revenueAnalytics(ctx: AnalyticsContext, query: any = {}) {
-  const { invoices } = ctx;
+  const { invoices, materials } = ctx;
   const totals = invoices.map((i) => num(i.totalAmount));
+  const materialCost = new Map(materials.map((m) => [m._id, num(m.importCost)]));
+  const materialCategory = new Map(materials.map((m) => [m._id, m.category || 'Khác']));
+
+  const costOfInvoice = (invoice: any) =>
+    round((invoice.items || []).reduce((total: number, item: any) => {
+      const cost = materialCost.get(item.materialId) ?? 0;
+      return total + num(item.quantity) * cost;
+    }, 0));
 
   const months = groupBy(invoices, (i) => {
     const { year, month } = monthKey(i.createdAt);
@@ -56,7 +64,15 @@ export function revenueAnalytics(ctx: AnalyticsContext, query: any = {}) {
   const revenueByMonth = sortMonthKeys(
     Object.entries(months).map(([key, rows]) => {
       const [year, month] = key.split('-').map(Number);
-      return { _id: { year, month }, revenue: sum(rows.map((r) => num(r.totalAmount))), count: rows.length };
+      const revenue = sum(rows.map((r) => num(r.totalAmount)));
+      const cost = sum(rows.map(costOfInvoice));
+      return {
+        _id: { year, month },
+        revenue,
+        cost,
+        profit: round(revenue - cost),
+        count: rows.length,
+      };
     })
   );
 
@@ -74,9 +90,35 @@ export function revenueAnalytics(ctx: AnalyticsContext, query: any = {}) {
   const growthAmount = round(current - previous);
 
   const methods = groupBy(invoices, (i) => i.paymentMethod || 'cash');
+  const totalRevenue = sum(totals);
+  const totalCost = sum(invoices.map(costOfInvoice));
+  const grossProfit = round(totalRevenue - totalCost);
+
+  const categoryTotals = new Map<string, { revenue: number; cost: number }>();
+  invoices.forEach((invoice) => {
+    (invoice.items || []).forEach((item: any) => {
+      const category = materialCategory.get(item.materialId) || 'Khác';
+      const current = categoryTotals.get(category) || { revenue: 0, cost: 0 };
+      current.revenue += num(item.totalPrice);
+      current.cost += num(item.quantity) * (materialCost.get(item.materialId) ?? 0);
+      categoryTotals.set(category, current);
+    });
+  });
+
   return {
-    totalRevenue: sum(totals),
+    totalRevenue,
+    totalCost,
+    grossProfit,
+    profitMargin: totalRevenue ? round((grossProfit / totalRevenue) * 100) : 0,
     revenueByMonth,
+    revenueByCategory: Array.from(categoryTotals.entries())
+      .map(([category, values]) => ({
+        category,
+        revenue: round(values.revenue),
+        cost: round(values.cost),
+        profit: round(values.revenue - values.cost),
+      }))
+      .sort((a, b) => b.revenue - a.revenue),
     averageOrderValue: { avgOrderValue: avg(totals), minOrderValue: totals.length ? Math.min(...totals) : 0, maxOrderValue: totals.length ? Math.max(...totals) : 0 },
     revenueGrowth: { current: round(current), previous: round(previous), growthRate: previous ? round((growthAmount / previous) * 100) : 0, growthAmount },
     paymentMethodRevenue: Object.entries(methods).map(([_id, rows]) => ({
