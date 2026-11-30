@@ -33,6 +33,7 @@ import DeliveryModal from "./DeliveryModal";
 import EditInvoiceModal from "./EditInvoiceModal";
 import PaymentModal from "./PaymentModal";
 import VietQRModal from "./VietQRModal";
+import OrderPaymentHistory from "./OrderPaymentHistory";
 import PaidStamp from "./PaidStamp";
 import AlertModal from "../components/AlertModal";
 import { useAlertModal } from "../../../hooks/useAlertModal";
@@ -239,20 +240,26 @@ const OrderModal: React.FC<{ order: Invoice | null; onClose?: () => void }> = ({
     }
   };
 
-  const handlePaymentSuccess = () => {
-    setPaymentModalOpen(false);
-    // Refresh the order data or close the modal
-    if (onClose) {
-      onClose();
+  const refreshAfterPayment = async () => {
+    if (!currentOrder) return;
+    try {
+      await dispatch(fetchInvoiceById(currentOrder._id)).unwrap();
+      await dispatch(fetchDeliveredAmount(currentOrder._id)).unwrap();
+    } catch (refreshError) {
+      console.warn('Không thể refresh dữ liệu hóa đơn:', refreshError);
     }
   };
 
-  const handleVietQRSuccess = () => {
+  const handlePaymentSuccess = async () => {
+    setPaymentModalOpen(false);
+    await refreshAfterPayment();
+    alertModal.showSuccess('Đã ghi nhận thanh toán.', 'Thành công');
+  };
+
+  const handleVietQRSuccess = async () => {
     setVietQRModalOpen(false);
-    // Refresh the order data or close the modal
-    if (onClose) {
-      onClose();
-    }
+    await refreshAfterPayment();
+    alertModal.showSuccess('Đã ghi nhận thanh toán QR.', 'Thành công');
   };
 
   const openDeliveryModal = (mode: 'partial' | 'all', itemIndex: number | null = null) => {
@@ -1211,6 +1218,12 @@ const OrderModal: React.FC<{ order: Invoice | null; onClose?: () => void }> = ({
           </TableContainer>
         </Box>
         )}
+
+        <OrderPaymentHistory
+          invoiceId={currentOrder._id}
+          refreshKey={currentOrder.paidAmount}
+        />
+
           <Paper
             elevation={0}
             sx={{

@@ -666,6 +666,8 @@ export async function supabaseRequest({ method, path, body, params, isPublic }: 
         .select('*')
         .order('paidAt', { ascending: false })
         .limit(1000);
+      if (query.invoiceId) q = q.eq('invoiceId', query.invoiceId);
+      if (query.stockInId) q = q.eq('stockInId', query.stockInId);
       if (query.startDate) q = q.gte('paidAt', query.startDate);
       if (query.endDate) q = q.lte('paidAt', query.endDate);
       const { data, error } = await q;
