@@ -596,8 +596,10 @@ const OrderModal: React.FC<{ order: Invoice | null; onClose?: () => void }> = ({
     0
   );
 
-  const taxFactor =
-    1 + Number(currentOrder.taxRate || 0) / 100 - Number(currentOrder.discountRate || 0) / 100;
+  const taxRateFactor = 1 + Number(currentOrder.taxRate || 0) / 100;
+  const legacyDiscountRate = Number(currentOrder.discountRate || 0) / 100;
+  const fixedDiscountAmount = Number(currentOrder.discountAmount || 0);
+  const usesLegacyDiscountRate = legacyDiscountRate > 0;
   const originalItemsSubtotal = items.reduce(
     (acc: number, item: InvoiceItem) =>
       acc + Number(item.originalTotalPrice ?? item.totalPrice ?? 0),
@@ -607,8 +609,16 @@ const OrderModal: React.FC<{ order: Invoice | null; onClose?: () => void }> = ({
     (acc: number, item: InvoiceItem) => acc + Number(item.totalPrice || 0),
     0
   );
-  const priceAdjustmentTotal = Math.round((currentItemsSubtotal - originalItemsSubtotal) * taxFactor * 100) / 100;
-  const originalTotalForDisplay = Math.round(originalItemsSubtotal * taxFactor * 100) / 100;
+  const priceAdjustmentTotal = Math.round(
+    (currentItemsSubtotal - originalItemsSubtotal) *
+      (usesLegacyDiscountRate ? taxRateFactor - legacyDiscountRate : taxRateFactor) *
+      100
+  ) / 100;
+  const originalTotalForDisplay = Math.round(
+    (usesLegacyDiscountRate
+      ? originalItemsSubtotal * (taxRateFactor - legacyDiscountRate)
+      : originalItemsSubtotal * taxRateFactor - fixedDiscountAmount) * 100
+  ) / 100;
   const priceAdjustmentReason = items.find((item: InvoiceItem) => item.priceAdjustmentReason)?.priceAdjustmentReason;
   const priceAdjustedAt = items
     .map((item: InvoiceItem) => item.priceAdjustedAt)

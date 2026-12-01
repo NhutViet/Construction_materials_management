@@ -77,6 +77,7 @@ export interface CreateInvoiceDto {
   }[];
   taxRate?: number;
   discountRate?: number;
+  discountAmount?: number;
   paymentMethod: 'cash' | 'online' | 'debt';
   paymentStatus?: 'unpaid' | 'partial' | 'paid';
   paidAmount?: number;
@@ -95,6 +96,7 @@ export interface UpdateInvoiceDto {
   }[];
   taxRate?: number;
   discountRate?: number;
+  discountAmount?: number;
   paymentMethod?: 'cash' | 'online' | 'debt';
   paidAmount?: number;
   remainingAmount?: number;

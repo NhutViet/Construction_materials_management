@@ -45,7 +45,7 @@ interface FormData {
   customerPhone: string;
   customerAddress: string;
   items: InvoiceItem[];
-  discountRate: number;
+  discountAmount: number;
   paymentMethod: 'cash' | 'online' | 'debt';
   paymentStatus: 'unpaid' | 'partial' | 'paid';
   partialPaymentAmount: number;
@@ -72,7 +72,7 @@ const CreateInvoiceForm: React.FC<CreateInvoiceFormProps> = ({ onClose, onSucces
     customerPhone: '',
     customerAddress: '',
     items: [],
-    discountRate: 0,
+    discountAmount: 0,
     paymentMethod: 'cash',
     paymentStatus: 'unpaid',
     partialPaymentAmount: 0,
@@ -85,7 +85,7 @@ const CreateInvoiceForm: React.FC<CreateInvoiceFormProps> = ({ onClose, onSucces
     customerPhone?: string;
     customerAddress?: string;
     items?: string;
-    discountRate?: string;
+    discountAmount?: string;
     partialPaymentAmount?: string;
     deliveryDate?: string;
   }>({});
@@ -120,7 +120,7 @@ const CreateInvoiceForm: React.FC<CreateInvoiceFormProps> = ({ onClose, onSucces
       customerPhone?: string;
       customerAddress?: string;
       items?: string;
-      discountRate?: string;
+      discountAmount?: string;
       partialPaymentAmount?: string;
       deliveryDate?: string;
     } = {};
@@ -143,8 +143,11 @@ const CreateInvoiceForm: React.FC<CreateInvoiceFormProps> = ({ onClose, onSucces
       newErrors.items = 'Phải có ít nhất một sản phẩm';
     }
 
-    if (formData.discountRate < 0 || formData.discountRate > 100) {
-      newErrors.discountRate = 'Giảm giá phải từ 0-100%';
+    const subtotal = formData.items.reduce((sum, item) => sum + item.totalPrice, 0);
+    if (formData.discountAmount < 0) {
+      newErrors.discountAmount = 'Giảm giá không được âm';
+    } else if (formData.discountAmount > subtotal) {
+      newErrors.discountAmount = 'Giảm giá không được lớn hơn tạm tính';
     }
 
     if (formData.paymentStatus === 'partial') {
@@ -261,7 +264,7 @@ const CreateInvoiceForm: React.FC<CreateInvoiceFormProps> = ({ onClose, onSucces
 
   const calculateTotals = () => {
     const subtotal = formData.items.reduce((sum, item) => sum + item.totalPrice, 0);
-    const discountAmount = (subtotal * formData.discountRate) / 100;
+    const discountAmount = Math.min(Math.max(0, formData.discountAmount), subtotal);
     const totalAmount = subtotal - discountAmount;
 
     return { subtotal, discountAmount, totalAmount };
@@ -285,7 +288,8 @@ const CreateInvoiceForm: React.FC<CreateInvoiceFormProps> = ({ onClose, onSucces
           materialId: item.materialId,
           quantity: item.quantity
         })),
-        discountRate: formData.discountRate,
+        discountRate: 0,
+        discountAmount,
         paymentMethod: formData.paymentMethod,
         paymentStatus: formData.paymentStatus,
         paidAmount: formData.paymentStatus === 'partial' ? formData.partialPaymentAmount : 
@@ -542,13 +546,13 @@ const CreateInvoiceForm: React.FC<CreateInvoiceFormProps> = ({ onClose, onSucces
         <Grid item xs={12} md={3}>
           <TextField
             fullWidth
-            label="Giảm Giá (%)"
+            label="Giảm Giá (đ)"
             type="number"
-            value={formData.discountRate}
-            onChange={(e) => handleInputChange('discountRate', parseFloat(e.target.value) || 0)}
-            error={!!errors.discountRate}
-            helperText={errors.discountRate}
-            inputProps={{ min: 0, max: 100, step: 0.1 }}
+            value={formData.discountAmount}
+            onChange={(e) => handleInputChange('discountAmount', parseFloat(e.target.value) || 0)}
+            error={!!errors.discountAmount}
+            helperText={errors.discountAmount}
+            inputProps={{ min: 0, step: 1000 }}
           />
         </Grid>
 
@@ -642,7 +646,7 @@ const CreateInvoiceForm: React.FC<CreateInvoiceFormProps> = ({ onClose, onSucces
                     <Typography>{subtotal.toLocaleString('vi-VN')}đ</Typography>
                   </Box>
                   <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
-                    <Typography>Giảm giá ({formData.discountRate}%):</Typography>
+                    <Typography>Giảm giá:</Typography>
                     <Typography color="error.main">-{discountAmount.toLocaleString('vi-VN')}đ</Typography>
                   </Box>
                   <Divider sx={{ my: 1 }} />

@@ -49,10 +49,17 @@ async function profileOf(userId: string) {
 }
 
 // ---------------------------------------------------------------- helpers: invoice
-const computeTotals = (items: any[], taxRate = 0, discountRate = 0) => {
+const computeTotals = (
+  items: any[],
+  taxRate = 0,
+  discountRate = 0,
+  fixedDiscountAmount?: number
+) => {
   const subtotal = sum(items.map((i) => num(i.totalPrice)));
   const taxAmount = round((subtotal * num(taxRate)) / 100);
-  const discountAmount = round((subtotal * num(discountRate)) / 100);
+  const discountAmount = fixedDiscountAmount !== undefined
+    ? round(Math.max(0, Math.min(num(fixedDiscountAmount), subtotal)))
+    : round((subtotal * num(discountRate)) / 100);
   const totalAmount = round(subtotal + taxAmount - discountAmount);
   return { subtotal, taxAmount, discountAmount, totalAmount };
 };
@@ -558,7 +565,7 @@ export async function supabaseRequest({ method, path, body, params, isPublic }: 
         if (!changed) continue;
 
         const oldTotalAmount = num(invoice.totalAmount);
-        const totals = computeTotals(newItems, invoice.taxRate, invoice.discountRate);
+        const totals = computeTotals(newItems, invoice.taxRate, invoice.discountRate, invoice.discountRate > 0 ? undefined : invoice.discountAmount);
         const payment = derivePayment(num(invoice.paidAmount), totals.totalAmount);
         const delta = round(totals.totalAmount - oldTotalAmount);
 
@@ -857,7 +864,7 @@ export async function supabaseRequest({ method, path, body, params, isPublic }: 
       const allDelivered = items.every((item: any) => num(item.deliveredQuantity) >= num(item.quantity));
       const anyDelivered = items.some((item: any) => num(item.deliveredQuantity) > 0);
       const status = allDelivered ? 'delivered' : anyDelivered ? 'confirmed' : invoice.status;
-      const totals = computeTotals(items, invoice.taxRate, invoice.discountRate);
+      const totals = computeTotals(items, invoice.taxRate, invoice.discountRate, invoice.discountRate > 0 ? undefined : invoice.discountAmount);
       const payment = derivePayment(num(invoice.paidAmount), totals.totalAmount);
 
       const updated = check(
@@ -877,8 +884,10 @@ export async function supabaseRequest({ method, path, body, params, isPublic }: 
       const user = await currentUser();
       const items = await buildInvoiceItems(body.items);
       const taxRate = num(body.taxRate);
-      const discountRate = num(body.discountRate);
-      const totals = computeTotals(items, taxRate, discountRate);
+      const hasFixedDiscount = body.discountAmount !== undefined;
+      const discountRate = hasFixedDiscount ? 0 : num(body.discountRate);
+      const fixedDiscountAmount = hasFixedDiscount ? num(body.discountAmount) : undefined;
+      const totals = computeTotals(items, taxRate, discountRate, fixedDiscountAmount);
       const payment = derivePayment(num(body.paidAmount), totals.totalAmount);
       const payload = {
         invoiceNumber: `HD-${Date.now().toString().slice(-8)}`,
@@ -986,7 +995,7 @@ export async function supabaseRequest({ method, path, body, params, isPublic }: 
         originalUnitPrice: items[index].originalUnitPrice ?? batchPrice,
         originalTotalPrice: items[index].originalTotalPrice ?? round(batchPrice * qty),
       };
-      const totals = computeTotals(items, invoice.taxRate, invoice.discountRate);
+      const totals = computeTotals(items, invoice.taxRate, invoice.discountRate, invoice.discountRate > 0 ? undefined : invoice.discountAmount);
       const payment = derivePayment(num(invoice.paidAmount), totals.totalAmount);
       const updated = check(await supabase.from('invoices').update({ items, ...totals, ...payment, updatedAt: nowIso() }).eq('_id', second).select().single());
 
@@ -1069,7 +1078,7 @@ export async function supabaseRequest({ method, path, body, params, isPublic }: 
         };
       }
 
-      const totals = computeTotals(items, invoice.taxRate, invoice.discountRate);
+      const totals = computeTotals(items, invoice.taxRate, invoice.discountRate, invoice.discountRate > 0 ? undefined : invoice.discountAmount);
       const payment = derivePayment(num(invoice.paidAmount), totals.totalAmount);
       return check(
         await supabase
@@ -1146,8 +1155,10 @@ export async function supabaseRequest({ method, path, body, params, isPublic }: 
       });
 
       const taxRate = num(body.taxRate);
-      const discountRate = num(body.discountRate);
-      const totals = computeTotals(items, taxRate, discountRate);
+      const hasFixedDiscount = body.discountAmount !== undefined;
+      const discountRate = hasFixedDiscount ? 0 : num(body.discountRate);
+      const fixedDiscountAmount = hasFixedDiscount ? num(body.discountAmount) : undefined;
+      const totals = computeTotals(items, taxRate, discountRate, fixedDiscountAmount);
       const payment = derivePayment(num(body.paidAmount), totals.totalAmount);
       const paymentDelta = round(payment.paidAmount - num(existingInvoice.paidAmount));
       const allDelivered =
