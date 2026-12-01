@@ -548,7 +548,7 @@ const CreateInvoiceForm: React.FC<CreateInvoiceFormProps> = ({ onClose, onSucces
             fullWidth
             label="Giảm Giá (đ)"
             type="number"
-            value={formData.discountAmount}
+            value={formData.discountAmount || ''}
             onChange={(e) => handleInputChange('discountAmount', parseFloat(e.target.value) || 0)}
             error={!!errors.discountAmount}
             helperText={errors.discountAmount}

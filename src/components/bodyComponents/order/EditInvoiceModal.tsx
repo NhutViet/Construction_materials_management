@@ -716,7 +716,7 @@ const EditInvoiceModal: React.FC<EditInvoiceModalProps> = ({
                 fullWidth
                 label="Giảm giá (đ)"
                 type="number"
-                value={formData.discountAmount}
+                value={formData.discountAmount || ''}
                 onChange={(e) => handleInputChange('discountAmount', parseFloat(e.target.value) || 0)}
                 error={!!errors.discountAmount}
                 helperText={errors.discountAmount}
