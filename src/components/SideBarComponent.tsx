@@ -20,6 +20,7 @@ import {
   InsightsOutlined,
   LocalShippingOutlined,
   PaymentsOutlined,
+  WbSunnyOutlined,
   Close as CloseIcon,
 } from "@mui/icons-material";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -50,6 +51,11 @@ const SideBarComponent: React.FC<SideBarComponentProps> = ({ onItemClick }) => {
       title: "Trang chủ",
       path: "home",
       component: <HomeOutlined fontSize="medium" color="primary" />,
+    },
+    {
+      title: "Hôm nay",
+      path: "today",
+      component: <WbSunnyOutlined fontSize="medium" color="primary" />,
     },
     {
       title: "Hàng hoá",

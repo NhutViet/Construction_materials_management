@@ -19,6 +19,7 @@ import Order from "./components/bodyComponents/order/Order";
 import DeliveryHistoryPage from "./components/bodyComponents/order/DeliveryHistoryPage";
 import DeliveryLogPage from "./components/bodyComponents/order/DeliveryLogPage";
 import PaymentHistoryPage from "./components/bodyComponents/payments/PaymentHistoryPage";
+import TodayPage from "./components/bodyComponents/today/TodayPage";
 import Profile from "./components/bodyComponents/profile/Profile";
 import Login from "./components/Login";
 import ProtectedRoute from "./components/ProtectedRoute";
@@ -110,6 +111,7 @@ const App: React.FC = () => {
         >
           <Route index element={<RootPage />} />
           <Route path="/dashboard/home" element={<Home />}></Route>
+          <Route path="/dashboard/today" element={<TodayPage />}></Route>
           <Route path="/dashboard/inventory" element={<Inventory />}></Route>
           <Route path="/dashboard/orders" element={<Order />}></Route>
           <Route path="/dashboard/orders/:invoiceId/deliveries" element={<DeliveryHistoryPage />}></Route>
