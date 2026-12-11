@@ -46,6 +46,24 @@ interface Material {
   importCost?: number;
 }
 
+interface ReturnRecord {
+  _id: string;
+  invoiceId: string;
+  returnDate: string;
+  totalAmount?: number;
+  items?: {
+    itemIndex: number;
+    materialId?: string | null;
+    materialName: string;
+    unit?: string;
+    quantity: number;
+    totalPrice?: number;
+    netAmount?: number;
+    costAmount?: number;
+    restock?: boolean;
+  }[];
+}
+
 interface TodaySoldItem {
   key: string;
   name: string;
@@ -68,6 +86,7 @@ const TodayPage: React.FC = () => {
 
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [materials, setMaterials] = useState<Material[]>([]);
+  const [returns, setReturns] = useState<ReturnRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -75,13 +94,15 @@ const TodayPage: React.FC = () => {
     setLoading(true);
     setError('');
     try {
-      const [invoiceResponse, materialResponse] = await Promise.all([
+      const [invoiceResponse, materialResponse, returnResponse] = await Promise.all([
         AxiosInstance().get('/invoices', { params: { limit: 1000 } }),
         AxiosInstance().get('/materials'),
+        AxiosInstance().get('/returns', { params: { limit: 1000 } }),
       ]);
       const invoiceData = invoiceResponse.data;
       setInvoices(Array.isArray(invoiceData) ? invoiceData : invoiceData?.invoices || []);
       setMaterials(Array.isArray(materialResponse.data) ? materialResponse.data : []);
+      setReturns(Array.isArray(returnResponse.data) ? returnResponse.data : []);
     } catch (loadError: any) {
       setError(
         loadError?.response?.data?.message ||
@@ -106,6 +127,14 @@ const TodayPage: React.FC = () => {
         new Date(invoice.createdAt).toDateString() === today
     );
   }, [invoices]);
+
+  const todayReturns = useMemo(() => {
+    const today = new Date().toDateString();
+    return returns.filter(
+      (record) =>
+        record.returnDate && new Date(record.returnDate).toDateString() === today
+    );
+  }, [returns]);
 
   const soldItems = useMemo(() => {
     const costByMaterial = new Map(
@@ -150,6 +179,34 @@ const TodayPage: React.FC = () => {
       });
     });
 
+    // Trả hàng hôm nay trừ thẳng vào doanh thu, số lượng và giá vốn.
+    todayReturns.forEach((record) => {
+      (record.items || []).forEach((entry) => {
+        const key = `${entry.materialId || entry.materialName}|${entry.unit || ''}`;
+        const quantity = Number(entry.quantity || 0);
+        const revenue = Number(entry.netAmount ?? entry.totalPrice ?? 0);
+        const cost = Number(entry.costAmount || 0);
+        const existing = totals.get(key);
+
+        if (existing) {
+          existing.quantity -= quantity;
+          existing.revenue -= revenue;
+          existing.cost -= cost;
+          existing.profit = existing.revenue - existing.cost;
+        } else {
+          totals.set(key, {
+            key,
+            name: entry.materialName || 'Vật tư',
+            unit: entry.unit || '',
+            quantity: -quantity,
+            revenue: -revenue,
+            cost: -cost,
+            profit: -revenue + cost,
+          });
+        }
+      });
+    });
+
     return Array.from(totals.values())
       .map((item) => ({
         ...item,
@@ -159,7 +216,7 @@ const TodayPage: React.FC = () => {
         profit: Math.round(item.profit * 100) / 100,
       }))
       .sort((a, b) => b.revenue - a.revenue);
-  }, [todayInvoices, materials]);
+  }, [todayInvoices, materials, todayReturns]);
 
   const totals = useMemo(() => {
     const revenue = soldItems.reduce((sum, item) => sum + item.revenue, 0);
@@ -167,6 +224,10 @@ const TodayPage: React.FC = () => {
     const profit = revenue - cost;
     const paid = todayInvoices.reduce((sum, invoice) => sum + Number(invoice.paidAmount || 0), 0);
     const debt = todayInvoices.reduce((sum, invoice) => sum + Number(invoice.remainingAmount || 0), 0);
+    const returnedTotal = todayReturns.reduce(
+      (sum, record) => sum + Number(record.totalAmount || 0),
+      0
+    );
     return {
       revenue: Math.round(revenue * 100) / 100,
       cost: Math.round(cost * 100) / 100,
@@ -174,15 +235,19 @@ const TodayPage: React.FC = () => {
       margin: revenue > 0 ? (profit / revenue) * 100 : 0,
       paid: Math.round(paid * 100) / 100,
       debt: Math.round(debt * 100) / 100,
+      returnedTotal: Math.round(returnedTotal * 100) / 100,
       count: todayInvoices.length,
     };
-  }, [soldItems, todayInvoices]);
+  }, [soldItems, todayInvoices, todayReturns]);
 
   const summaryCards = [
     {
       label: 'Doanh thu',
       value: formatCurrency(totals.revenue),
-      subtitle: `${totals.count} hóa đơn`,
+      subtitle:
+        totals.returnedTotal > 0
+          ? `${totals.count} hóa đơn · Trả hàng ${formatCurrency(totals.returnedTotal)}`
+          : `${totals.count} hóa đơn`,
       color: 'primary.main',
     },
     {

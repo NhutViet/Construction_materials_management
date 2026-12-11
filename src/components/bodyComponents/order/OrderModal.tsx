@@ -1,4 +1,4 @@
-import { Edit, Payment, QrCode as QrCodeIcon, LocalShipping, Edit as EditIcon, History as HistoryIcon, ReceiptLong as ReceiptLongIcon } from "@mui/icons-material";
+import { Edit, Payment, QrCode as QrCodeIcon, LocalShipping, Edit as EditIcon, History as HistoryIcon, ReceiptLong as ReceiptLongIcon, AssignmentReturn as ReturnIcon } from "@mui/icons-material";
 import {
   Box,
   Button,
@@ -32,12 +32,13 @@ import { useDispatch, useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import { RootState, AppDispatch } from "../../../store";
 import { fetchMaterialById, fetchMaterials, Material } from "../../../store/slices/materialSlice";
-import { Invoice, InvoiceItem, updateInvoiceStatus, updateItemPriceLock, fetchInvoiceById, fetchDeliveredAmount } from "../../../store/slices/invoiceSlice";
+import { Invoice, InvoiceItem, updateInvoiceStatus, updateItemPriceLock, fetchInvoiceById, fetchDeliveredAmount, fetchReturnRecords, selectReturnRecords } from "../../../store/slices/invoiceSlice";
 import DeliveryModal from "./DeliveryModal";
 import EditInvoiceModal from "./EditInvoiceModal";
 import PaymentModal from "./PaymentModal";
 import VietQRModal from "./VietQRModal";
 import OrderPaymentHistory from "./OrderPaymentHistory";
+import ReturnModal from "./ReturnModal";
 import PaidStamp from "./PaidStamp";
 import AlertModal from "../components/AlertModal";
 import { useAlertModal } from "../../../hooks/useAlertModal";
@@ -46,6 +47,7 @@ const OrderModal: React.FC<{ order: Invoice | null; onClose?: () => void }> = ({
   const dispatch = useDispatch<AppDispatch>();
   const { selectedMaterial, isLoading: materialLoading, materials } = useSelector((state: RootState) => state.materials);
   const { selectedInvoice, deliveredAmount, deliveredAmountLoading } = useSelector((state: RootState) => state.invoice);
+  const returnRecords = useSelector(selectReturnRecords);
   const alertModal = useAlertModal();
   const navigate = useNavigate();
   const theme = useTheme();
@@ -54,6 +56,8 @@ const OrderModal: React.FC<{ order: Invoice | null; onClose?: () => void }> = ({
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
   const [paymentHistoryOpen, setPaymentHistoryOpen] = useState(false);
+  const [returnModalOpen, setReturnModalOpen] = useState(false);
+  const [returnHistoryOpen, setReturnHistoryOpen] = useState(false);
   const [vietQRModalOpen, setVietQRModalOpen] = useState(false);
   const [itemDeliveryStatus, setItemDeliveryStatus] = useState<Record<number, 'pending' | 'partial' | 'delivered'>>({});
   const [itemDeliveredQuantity, setItemDeliveredQuantity] = useState<Record<number, number>>({});
@@ -105,6 +109,25 @@ const OrderModal: React.FC<{ order: Invoice | null; onClose?: () => void }> = ({
 
   // Use selectedInvoice from Redux store or fallback to order prop
   const currentOrder = selectedInvoice || order;
+
+  const invoiceReturns = (returnRecords || []).filter(
+    (record) => record.invoiceId === currentOrder?._id
+  );
+  const totalReturned = invoiceReturns.reduce(
+    (sum, record) => sum + Number(record.totalAmount || 0),
+    0
+  );
+  const deliveredQuantityTotal = (currentOrder?.items || []).reduce(
+    (sum, item) => sum + Number(item.deliveredQuantity || 0),
+    0
+  );
+
+  // Fetch return history when order changes
+  useEffect(() => {
+    if (currentOrder?._id) {
+      dispatch(fetchReturnRecords({ invoiceId: currentOrder._id }));
+    }
+  }, [currentOrder?._id, dispatch]);
 
   // Fetch delivered amount from API when order changes
   useEffect(() => {
@@ -792,6 +815,35 @@ const OrderModal: React.FC<{ order: Invoice | null; onClose?: () => void }> = ({
               <Box sx={{ display: { xs: "none", sm: "inline" } }}>Lịch sử thanh toán</Box>
               <Box sx={{ display: { xs: "inline", sm: "none" } }}>Lịch sử TT</Box>
             </Button>
+            {deliveredQuantityTotal > 0 && currentOrder.status !== 'cancelled' && (
+              <Button
+                variant="outlined"
+                startIcon={<ReturnIcon />}
+                onClick={() => setReturnModalOpen(true)}
+                size="small"
+                sx={{
+                  color: "warning.main",
+                  borderColor: "warning.main",
+                  fontSize: { xs: "0.75rem", sm: "0.875rem" },
+                  px: { xs: 1, sm: 2 },
+                  py: { xs: 0.5, sm: 1 },
+                  "&:hover": { backgroundColor: "warning.light", color: "white" },
+                }}
+              >
+                <Box sx={{ display: { xs: "none", sm: "inline" } }}>Trả hàng</Box>
+                <Box sx={{ display: { xs: "inline", sm: "none" } }}>Trả</Box>
+              </Button>
+            )}
+            {invoiceReturns.length > 0 && (
+              <Button
+                variant="text"
+                size="small"
+                onClick={() => setReturnHistoryOpen(true)}
+                sx={{ fontSize: { xs: "0.7rem", sm: "0.8rem" } }}
+              >
+                Lịch sử trả · {invoiceReturns.length}
+              </Button>
+            )}
             {currentOrder.paymentStatus !== 'paid' && currentOrder.status !== 'cancelled' && (
               <>
                 <Button
@@ -1380,6 +1432,72 @@ const OrderModal: React.FC<{ order: Invoice | null; onClose?: () => void }> = ({
         onClose={handleDeliveryModalClose}
         onSuccess={handleDeliverySuccess}
       />
+
+      {/* Return Modal */}
+      <ReturnModal
+        invoice={currentOrder}
+        open={returnModalOpen}
+        onClose={() => setReturnModalOpen(false)}
+        onSuccess={() => {
+          dispatch(fetchInvoiceById(currentOrder._id));
+          dispatch(fetchReturnRecords({ invoiceId: currentOrder._id }));
+        }}
+      />
+
+      <Dialog
+        open={returnHistoryOpen}
+        onClose={() => setReturnHistoryOpen(false)}
+        maxWidth="sm"
+        fullWidth
+        fullScreen={isMobile}
+      >
+        <DialogTitle>Lịch sử trả hàng · {currentOrder.invoiceNumber}</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            Tổng đã trả: {totalReturned.toLocaleString('vi-VN')} VNĐ
+          </Typography>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+            {invoiceReturns.map((record) => (
+              <Box key={record._id} sx={{ border: '1px solid', borderColor: 'grey.200', borderRadius: 2, p: 1.5 }}>
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 1 }}>
+                  <Box>
+                    <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                      {record.returnNumber}
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary">
+                      {new Date(record.returnDate).toLocaleString('vi-VN')}
+                    </Typography>
+                  </Box>
+                  <Typography variant="body2" sx={{ fontWeight: 700, color: 'error.main' }}>
+                    {Number(record.totalAmount || 0).toLocaleString('vi-VN')} VNĐ
+                  </Typography>
+                </Box>
+                <Box sx={{ mt: 1, display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+                  {(record.items || []).map((entry, entryIndex) => (
+                    <Box key={entryIndex} sx={{ display: 'flex', justifyContent: 'space-between', gap: 1 }}>
+                      <Typography variant="caption">
+                        {entry.materialName} · {entry.quantity} {entry.unit || ''}
+                        {entry.restock === false ? ' (hư hỏng)' : ''}
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        {Number(entry.netAmount || 0).toLocaleString('vi-VN')} VNĐ
+                      </Typography>
+                    </Box>
+                  ))}
+                </Box>
+                {record.notes && (
+                  <Typography variant="caption" color="text.secondary" sx={{ mt: 1, display: 'block' }}>
+                    Ghi chú: {record.notes}
+                  </Typography>
+                )}
+              </Box>
+            ))}
+          </Box>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setReturnHistoryOpen(false)}>Đóng</Button>
+        </DialogActions>
+      </Dialog>
 
       {/* Alert Modal for inventory warnings */}
       <AlertModal

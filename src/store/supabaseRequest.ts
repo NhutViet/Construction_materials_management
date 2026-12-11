@@ -683,6 +683,30 @@ export async function supabaseRequest({ method, path, body, params, isPublic }: 
     }
   }
 
+  // ------------------------------------------------------------ RETURNS
+  if (resource === 'returns') {
+    if (method === 'GET' && !second) {
+      let q = supabase
+        .from('return_records')
+        .select('*')
+        .eq('isDeleted', false)
+        .order('returnDate', { ascending: false })
+        .limit(1000);
+      if (query.invoiceId) q = q.eq('invoiceId', query.invoiceId);
+      if (query.startDate) q = q.gte('returnDate', toIsoDate(query.startDate) || query.startDate);
+      if (query.endDate) q = q.lte('returnDate', toIsoDate(query.endDate, true) || query.endDate);
+      const { data, error } = await q;
+      if (error) fail(error.message);
+      return data || [];
+    }
+    if (method === 'GET' && second) {
+      const { data, error } = await supabase.from('return_records').select('*').eq('_id', second).maybeSingle();
+      if (error) fail(error.message);
+      if (!data) fail('Không tìm thấy phiếu trả hàng', 404);
+      return data;
+    }
+  }
+
   // ------------------------------------------------------------ INVOICES
   if (resource === 'invoices') {
     const listInvoices = async (extra?: Record<string, any>) => {
@@ -878,6 +902,174 @@ export async function supabaseRequest({ method, path, body, params, isPublic }: 
       await adjustMaterialStock(stockAdjustments, -1);
 
       return updated;
+    }
+    if (method === 'POST' && second && third === 'returns') {
+      const { data: invoice, error: invoiceError } = await supabase
+        .from('invoices')
+        .select('*')
+        .eq('_id', second)
+        .maybeSingle();
+      if (invoiceError) fail(invoiceError.message);
+      if (!invoice || invoice.isDeleted) fail('Không tìm thấy hóa đơn', 404);
+
+      const requested = (body?.items || []).filter((entry: any) => num(entry.quantity) > 0);
+      if (!requested.length) fail('Vui lòng nhập số lượng trả hàng', 400);
+
+      // Số đã trả trước đó của từng dòng, để không cho trả vượt quá số đã giao.
+      const { data: previousReturns, error: returnError } = await supabase
+        .from('return_records')
+        .select('*')
+        .eq('invoiceId', second)
+        .eq('isDeleted', false);
+      if (returnError) fail(returnError.message);
+
+      const returnedByIndex = new Map<number, number>();
+      (previousReturns || []).forEach((record: any) => {
+        (record.items || []).forEach((entry: any) => {
+          const index = num(entry.itemIndex);
+          returnedByIndex.set(index, round((returnedByIndex.get(index) || 0) + num(entry.quantity)));
+        });
+      });
+
+      const invoiceItems = invoice.items || [];
+      const grossSubtotal = num(invoice.subtotal) || sum(invoiceItems.map((item: any) => num(item.totalPrice)));
+      const invoiceDiscount =
+        num(invoice.discountAmount) > 0
+          ? num(invoice.discountAmount)
+          : round((grossSubtotal * num(invoice.discountRate)) / 100);
+      const netFactor = grossSubtotal > 0 ? Math.max(0, (grossSubtotal - invoiceDiscount) / grossSubtotal) : 1;
+
+      const { data: materialRows } = await supabase.from('materials').select('_id,importCost');
+      const costByMaterial = new Map<string, number>(
+        (materialRows || []).map((row: any) => [row._id, num(row.importCost)])
+      );
+
+      const returnItems: any[] = [];
+      const restockItems: any[] = [];
+      const touched = new Set<number>();
+
+      for (const entry of requested) {
+        const index = num(entry.itemIndex);
+        if (touched.has(index)) fail('Mỗi mặt hàng chỉ được nhập một lần', 400);
+        touched.add(index);
+
+        const item = invoiceItems[index];
+        if (!item) fail(`Không tìm thấy mặt hàng #${index + 1}`, 404);
+
+        const delivered = num(item.deliveredQuantity);
+        const alreadyReturned = returnedByIndex.get(index) || 0;
+        const maxReturn = Math.max(0, round(delivered - alreadyReturned));
+        const quantity = num(entry.quantity);
+        if (quantity > maxReturn + 0.0001) {
+          fail(
+            `"${item.materialName}" chỉ còn ${maxReturn} ${item.unit || ''} có thể trả (đã giao ${delivered}, đã trả ${alreadyReturned}).`,
+            400
+          );
+        }
+
+        const ordered = num(item.quantity);
+        const effectiveUnitPrice = ordered > 0 ? num(item.totalPrice) / ordered : num(item.unitPrice);
+        const gross = round(effectiveUnitPrice * quantity);
+        const net = round(gross * netFactor);
+        const discountShare = round(gross - net);
+        const restock = entry.restock !== false;
+        const costPrice = num(costByMaterial.get(item.materialId) || 0);
+        const costAmount = restock ? round(costPrice * quantity) : 0;
+
+        returnItems.push({
+          itemIndex: index,
+          materialId: item.materialId || null,
+          materialName: item.materialName || 'Vật tư',
+          unit: item.unit || '',
+          quantity,
+          unitPrice: round(effectiveUnitPrice),
+          totalPrice: gross,
+          discountAmount: discountShare,
+          netAmount: net,
+          costPrice: round(costPrice),
+          costAmount,
+          restock,
+        });
+
+        if (restock && item.materialId) {
+          restockItems.push({ materialId: item.materialId, quantity });
+        }
+      }
+
+      const subtotal = sum(returnItems.map((item) => item.totalPrice));
+      const discountAmount = sum(returnItems.map((item) => item.discountAmount));
+      const totalAmount = sum(returnItems.map((item) => item.netAmount));
+      const costAmount = sum(returnItems.map((item) => item.costAmount));
+
+      const remaining = num(invoice.remainingAmount);
+      const debtOffsetAmount = round(Math.min(totalAmount, Math.max(0, remaining)));
+      const excess = round(Math.max(0, totalAmount - debtOffsetAmount));
+      const settlementInput = ['cash', 'transfer', 'credit'].includes(body?.settlement)
+        ? body.settlement
+        : 'credit';
+      const refundAmount = excess > 0 && (settlementInput === 'cash' || settlementInput === 'transfer') ? excess : 0;
+      const creditAmount = excess > 0 && settlementInput === 'credit' ? excess : 0;
+      const settlement = excess > 0 ? settlementInput : 'debt';
+
+      const user = await currentUser();
+      const now = nowIso();
+      const returnDate = body?.returnDate || now;
+      const payload = {
+        returnNumber: makeDocNumber('TH'),
+        invoiceId: invoice._id,
+        invoiceNumber: invoice.invoiceNumber,
+        customerName: invoice.customerName || '',
+        customerPhone: invoice.customerPhone || '',
+        returnDate,
+        items: returnItems,
+        subtotal,
+        discountAmount,
+        totalAmount,
+        costAmount,
+        debtOffsetAmount,
+        refundAmount,
+        creditAmount,
+        settlement,
+        notes: body?.notes || '',
+        createdBy: user.id,
+        isDeleted: false,
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      const { data: record, error: insertError } = await supabase
+        .from('return_records')
+        .insert(payload)
+        .select()
+        .single();
+      if (insertError) fail(insertError.message);
+
+      const newTotal = Math.max(0, round(num(invoice.totalAmount) - totalAmount));
+      let newPaid = num(invoice.paidAmount);
+      if (excess > 0) newPaid = Math.max(0, round(newPaid - excess));
+      newPaid = Math.min(newPaid, newTotal);
+      const payment = derivePayment(newPaid, newTotal);
+
+      const updatedInvoice = check(
+        await supabase
+          .from('invoices')
+          .update({
+            totalAmount: newTotal,
+            ...payment,
+            returnedAmount: round(num(invoice.returnedAmount) + totalAmount),
+            returnedCost: round(num(invoice.returnedCost) + costAmount),
+            updatedAt: now,
+          })
+          .eq('_id', invoice._id)
+          .select()
+          .single()
+      );
+
+      if (restockItems.length) {
+        await adjustMaterialStock(restockItems, 1);
+      }
+
+      return { record, invoice: updatedInvoice };
     }
     if (method === 'POST' && second && third === 'send-email') return ok(null, `Đã gửi hóa đơn tới ${body?.email || ''}`);
     if (method === 'POST') {

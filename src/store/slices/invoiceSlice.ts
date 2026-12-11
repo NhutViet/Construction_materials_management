@@ -122,6 +122,52 @@ export interface ProcessPaymentDto {
   paymentMethod?: string;
 }
 
+export interface ReturnItem {
+  itemIndex: number;
+  materialId?: string | null;
+  materialName: string;
+  unit?: string;
+  quantity: number;
+  unitPrice: number;
+  totalPrice: number;
+  discountAmount: number;
+  netAmount: number;
+  costPrice: number;
+  costAmount: number;
+  restock: boolean;
+}
+
+export interface ReturnRecord {
+  _id: string;
+  returnNumber: string;
+  invoiceId: string;
+  invoiceNumber: string;
+  customerName?: string;
+  customerPhone?: string;
+  returnDate: string;
+  items: ReturnItem[];
+  subtotal: number;
+  discountAmount: number;
+  totalAmount: number;
+  costAmount: number;
+  debtOffsetAmount: number;
+  refundAmount: number;
+  creditAmount: number;
+  settlement: 'debt' | 'cash' | 'transfer' | 'credit';
+  notes?: string;
+  createdBy: string;
+  isDeleted: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateReturnDto {
+  items: { itemIndex: number; quantity: number; restock?: boolean }[];
+  settlement?: 'debt' | 'cash' | 'transfer' | 'credit';
+  notes?: string;
+  returnDate?: string;
+}
+
 export interface UpdateItemDeliveryDto {
   deliveredQuantity: number;
   notes?: string;
@@ -366,6 +412,8 @@ export interface InvoiceState {
   deliveryLogError: string | null;
   deliveredAmount: DeliveredAmount | null;
   deliveredAmountLoading: boolean;
+  returnRecords: ReturnRecord[];
+  returnSaving: boolean;
   publicSearchResults: Invoice[]; // Store public search results
   publicSearchLoading: boolean;
   pagination: {
@@ -396,6 +444,8 @@ const initialState: InvoiceState = {
   deliveryLogError: null,
   deliveredAmount: null,
   deliveredAmountLoading: false,
+  returnRecords: [],
+  returnSaving: false,
   publicSearchResults: [],
   publicSearchLoading: false,
   pagination: {
@@ -752,6 +802,33 @@ export const fetchDeliveredAmount = createAsyncThunk(
       return response.data;
     } catch (error: any) {
       return rejectWithValue(error.response?.data?.message || 'Failed to fetch delivered amount');
+    }
+  }
+);
+
+export const fetchReturnRecords = createAsyncThunk(
+  'invoice/fetchReturnRecords',
+  async (
+    params: { invoiceId?: string; startDate?: string; endDate?: string },
+    { rejectWithValue }
+  ) => {
+    try {
+      const response = await AxiosInstance().get('/returns', { params });
+      return response.data as ReturnRecord[];
+    } catch (error: any) {
+      return rejectWithValue(error.response?.data?.message || 'Failed to fetch return records');
+    }
+  }
+);
+
+export const createReturn = createAsyncThunk(
+  'invoice/createReturn',
+  async ({ id, data }: { id: string; data: CreateReturnDto }, { rejectWithValue }) => {
+    try {
+      const response = await AxiosInstance().post(`/invoices/${id}/returns`, data);
+      return response.data as { record: ReturnRecord; invoice: Invoice };
+    } catch (error: any) {
+      return rejectWithValue(error.response?.data?.message || 'Failed to create return');
     }
   }
 );
@@ -1352,6 +1429,38 @@ const invoiceSlice = createSlice({
         state.error = action.payload as string;
       });
 
+    // Return records
+    builder
+      .addCase(fetchReturnRecords.pending, (state) => {
+        state.error = null;
+      })
+      .addCase(fetchReturnRecords.fulfilled, (state, action: PayloadAction<ReturnRecord[]>) => {
+        state.returnRecords = action.payload;
+      })
+      .addCase(fetchReturnRecords.rejected, (state, action) => {
+        state.error = action.payload as string;
+      });
+
+    builder
+      .addCase(createReturn.pending, (state) => {
+        state.returnSaving = true;
+        state.error = null;
+      })
+      .addCase(createReturn.fulfilled, (state, action) => {
+        state.returnSaving = false;
+        const invoice = action.payload.invoice;
+        const index = state.invoices.findIndex((inv) => inv._id === invoice._id);
+        const allIndex = state.allInvoices.findIndex((inv) => inv._id === invoice._id);
+        if (index !== -1) state.invoices[index] = invoice;
+        if (allIndex !== -1) state.allInvoices[allIndex] = invoice;
+        if (state.selectedInvoice?._id === invoice._id) state.selectedInvoice = invoice;
+        state.returnRecords = [action.payload.record, ...state.returnRecords];
+      })
+      .addCase(createReturn.rejected, (state, action) => {
+        state.returnSaving = false;
+        state.error = action.payload as string;
+      });
+
     // Search public invoices
     builder
       .addCase(searchPublicInvoices.pending, (state) => {
@@ -1398,6 +1507,8 @@ export const selectInvoiceStatistics = (state: { invoice: InvoiceState }) => sta
 export const selectPaymentMethods = (state: { invoice: InvoiceState }) => state.invoice.paymentMethods;
 export const selectDeliveryStatus = (state: { invoice: InvoiceState }) => state.invoice.deliveryStatus;
 export const selectDeliveredAmount = (state: { invoice: InvoiceState }) => state.invoice.deliveredAmount;
+export const selectReturnRecords = (state: { invoice: InvoiceState }) => state.invoice.returnRecords;
+export const selectReturnSaving = (state: { invoice: InvoiceState }) => state.invoice.returnSaving;
 export const selectPublicSearchResults = (state: { invoice: InvoiceState }) => state.invoice.publicSearchResults;
 export const selectPublicSearchLoading = (state: { invoice: InvoiceState }) => state.invoice.publicSearchLoading;
 
