@@ -100,10 +100,12 @@ const ReturnModal: React.FC<ReturnModalProps> = ({ invoice, open, onClose, onSuc
         const delivered = Number(item.deliveredQuantity || 0);
         const already = returnedByIndex.get(index) || 0;
         const maxReturn = Math.max(0, Math.round((delivered - already) * 100) / 100);
+        const deliveredValue =
+          item.deliveredAmount !== undefined && item.deliveredAmount !== null
+            ? Number(item.deliveredAmount)
+            : delivered * Number(item.unitPrice || 0);
         const effectiveUnitPrice =
-          Number(item.quantity) > 0
-            ? Number(item.totalPrice || 0) / Number(item.quantity)
-            : Number(item.unitPrice || 0);
+          delivered > 0 ? deliveredValue / delivered : Number(item.unitPrice || 0);
         return { item, index, delivered, already, maxReturn, effectiveUnitPrice };
       }),
     [invoice, returnedByIndex]

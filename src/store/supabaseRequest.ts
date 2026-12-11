@@ -967,8 +967,8 @@ export async function supabaseRequest({ method, path, body, params, isPublic }: 
           );
         }
 
-        const ordered = num(item.quantity);
-        const effectiveUnitPrice = ordered > 0 ? num(item.totalPrice) / ordered : num(item.unitPrice);
+        const deliveredValue = itemDeliveredAmount(item);
+        const effectiveUnitPrice = delivered > 0 ? deliveredValue / delivered : num(item.unitPrice);
         const gross = round(effectiveUnitPrice * quantity);
         const net = round(gross * netFactor);
         const discountShare = round(gross - net);
