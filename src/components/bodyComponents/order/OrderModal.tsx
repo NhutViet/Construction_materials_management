@@ -652,6 +652,16 @@ const OrderModal: React.FC<{ order: Invoice | null; onClose?: () => void }> = ({
     (item: InvoiceItem) => Boolean(item.priceAdjustedAt) || item.priceAdjustmentAmount !== undefined
   );
 
+  // Giảm giá hóa đơn: hóa đơn mới lưu số tiền cố định, hóa đơn cũ có thể còn %.
+  const discountValue = (() => {
+    const fixed = Number(currentOrder.discountAmount || 0);
+    if (fixed > 0) return fixed;
+    if (legacyDiscountRate > 0) {
+      return Math.round(currentItemsSubtotal * legacyDiscountRate * 100) / 100;
+    }
+    return 0;
+  })();
+
   const mobileItemCards = items.map((item: InvoiceItem, index: number) => {
     const material = materialDetails[item.materialId];
     const currentDeliveryStatus = itemDeliveryStatus[index] || 'pending';
@@ -1052,6 +1062,29 @@ const OrderModal: React.FC<{ order: Invoice | null; onClose?: () => void }> = ({
             </Box>
           </Paper>
           
+          {discountValue > 0 && (
+            <Paper
+              elevation={0}
+              sx={{
+                display: "flex",
+                flexDirection: { xs: "column", sm: "row" },
+                justifyContent: "space-between",
+                alignItems: { xs: "flex-start", sm: "center" },
+                p: { xs: 1.5, sm: 2 },
+                bgcolor: "warning.50",
+                borderRadius: 1,
+                minHeight: { xs: "auto", sm: "60px" }
+              }}
+            >
+              <Typography variant="subtitle2" sx={{ fontSize: { xs: "0.8rem", sm: "0.875rem" }, fontWeight: 600, mb: { xs: 0.5, sm: 0 } }}>
+                Giảm giá
+              </Typography>
+              <Typography variant="body2" color="warning.main" sx={{ fontSize: { xs: "0.8rem", sm: "0.875rem" }, fontWeight: 600, textAlign: { xs: "left", sm: "right" } }}>
+                -{discountValue.toLocaleString('vi-VN')} VNĐ
+              </Typography>
+            </Paper>
+          )}
+
           <Paper
             elevation={0}
             sx={{
