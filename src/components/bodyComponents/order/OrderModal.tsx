@@ -1034,6 +1034,40 @@ const OrderModal: React.FC<{ order: Invoice | null; onClose?: () => void }> = ({
             </Typography>
           </Paper>
           
+          {currentOrder.notes && currentOrder.notes.trim() !== '' && (
+            <Paper
+              elevation={0}
+              sx={{
+                gridColumn: "1 / -1",
+                display: "flex",
+                flexDirection: { xs: "column", sm: "row" },
+                justifyContent: "space-between",
+                alignItems: { xs: "flex-start", sm: "center" },
+                gap: { xs: 0.5, sm: 2 },
+                p: { xs: 1.5, sm: 2 },
+                bgcolor: "grey.50",
+                borderRadius: 1,
+                minHeight: { xs: "auto", sm: "60px" }
+              }}
+            >
+              <Typography variant="subtitle2" sx={{ fontSize: { xs: "0.8rem", sm: "0.875rem" }, fontWeight: 600 }}>
+                Ghi chú
+              </Typography>
+              <Typography
+                variant="body2"
+                color="text.secondary"
+                sx={{
+                  fontSize: { xs: "0.8rem", sm: "0.875rem" },
+                  textAlign: { xs: "left", sm: "right" },
+                  whiteSpace: "pre-wrap",
+                  wordBreak: "break-word"
+                }}
+              >
+                {currentOrder.notes}
+              </Typography>
+            </Paper>
+          )}
+
           <Paper
             elevation={0}
             sx={{
