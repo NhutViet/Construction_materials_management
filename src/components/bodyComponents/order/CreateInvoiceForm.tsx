@@ -21,12 +21,14 @@ import {
   Paper,
   IconButton,
   Chip,
-  Autocomplete
+  Autocomplete,
+  InputAdornment
 } from '@mui/material';
 import { 
   Add as AddIcon, 
   Delete as DeleteIcon,
-  Calculate as CalculateIcon
+  Calculate as CalculateIcon,
+  Search as SearchIcon
 } from '@mui/icons-material';
 import { useDispatch, useSelector } from 'react-redux';
 import { AppDispatch, RootState } from '../../../store';
@@ -395,6 +397,7 @@ const CreateInvoiceForm: React.FC<CreateInvoiceFormProps> = ({ onClose, onSucces
             getOptionLabel={(option) => `${option.name} - ${option.price.toLocaleString('vi-VN')}đ/${option.unit}`}
             value={selectedMaterial}
             onChange={(_, newValue) => setSelectedMaterial(newValue)}
+            noOptionsText="Không tìm thấy sản phẩm"
             renderInput={(params) => (
               <TextField
                 {...params}
@@ -402,6 +405,17 @@ const CreateInvoiceForm: React.FC<CreateInvoiceFormProps> = ({ onClose, onSucces
                 placeholder="Tìm kiếm sản phẩm..."
                 error={!!errors.items}
                 helperText={typeof errors.items === 'string' ? errors.items : ''}
+                InputProps={{
+                  ...params.InputProps,
+                  startAdornment: (
+                    <>
+                      <InputAdornment position="start">
+                        <SearchIcon fontSize="small" />
+                      </InputAdornment>
+                      {params.InputProps.startAdornment}
+                    </>
+                  ),
+                }}
               />
             )}
             renderOption={(props, option) => {
